@@ -1,8 +1,9 @@
-import { AlertCircle, Loader2, X } from "lucide-react";
+import { AlertCircle, Loader2, ShieldCheck, Trash2, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { OcrPanel } from "./components/OcrPanel";
 import { Sidebar } from "./components/Sidebar";
 import { SplitPanel } from "./components/SplitPanel";
+import { StepGuide } from "./components/StepGuide";
 import { UploadZone } from "./components/UploadZone";
 import { useTheme } from "./hooks/useTheme";
 import { useWorkspace } from "./hooks/useWorkspace";
@@ -24,8 +25,10 @@ export default function App() {
     uploadProgress,
     splitting,
     deleting,
+    downloadedOnce,
     error,
     clearError,
+    dismissDownloadReminder,
     handleUpload,
     handleStartOcr,
     handleCancelOcr,
@@ -88,6 +91,48 @@ export default function App() {
           </div>
         )}
 
+        {/* Post-download privacy deletion reminder */}
+        {document && downloadedOnce && (
+          <div
+            className="surface-card flex flex-wrap items-center justify-between gap-3 rounded-xl px-4 py-3 text-xs"
+            style={{ borderColor: "var(--pos)" }}
+          >
+            <div className="flex items-center gap-2.5" style={{ color: "var(--text-primary)" }}>
+              <ShieldCheck
+                className="h-4 w-4 shrink-0"
+                strokeWidth={1.5}
+                style={{ color: "var(--pos)" }}
+              />
+              <span>
+                Arquivos baixados no seu computador. Deseja excluir este processo do sistema agora
+                para manter o sigilo?
+              </span>
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                disabled={deleting}
+                onClick={handleDelete}
+                className="inline-flex h-8 items-center gap-1.5 rounded-md px-3 text-xs font-medium text-white disabled:opacity-50"
+                style={{ backgroundColor: "var(--neg)" }}
+              >
+                <Trash2 className="h-3.5 w-3.5" strokeWidth={1.5} />
+                {deleting ? "Excluindo" : "Excluir agora"}
+              </button>
+              <button
+                type="button"
+                onClick={dismissDownloadReminder}
+                className="surface-raised h-8 rounded-md px-2.5 text-xs"
+                style={{ color: "var(--text-secondary)" }}
+              >
+                Manter por 24h
+              </button>
+            </div>
+          </div>
+        )}
+
+        <StepGuide doc={document} splits={splits} />
+
         {loadingSession ? (
           <div
             className="surface-card flex items-center justify-center gap-2 rounded-2xl py-16 text-sm"
@@ -125,7 +170,8 @@ export default function App() {
                   className="font-mono-num mt-1 text-xs"
                   style={{ color: "var(--text-muted)" }}
                 >
-                  {formatBytes(document.size_bytes)} · Tesseract por · 150 DPI · Retomável em lotes
+                  {formatBytes(document.size_bytes)} · Leitura em português · Progresso salvo
+                  automaticamente
                 </p>
               </div>
 

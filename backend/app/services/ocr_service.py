@@ -36,6 +36,8 @@ class OcrService:
         doc_id: str,
         cancel_event: threading.Event,
         force_ocr: bool = False,
+        start_page: int | None = None,
+        end_page: int | None = None,
     ) -> None:
         original_pdf = self.storage.original_pdf_path(session_id)
         tmp_pdf = self.storage.ocr_tmp_path(session_id)
@@ -56,7 +58,10 @@ class OcrService:
 
         chunks_dir.mkdir(parents=True, exist_ok=True)
         mode_marker = chunks_dir / ".mode"
-        expected_mode = f"force={int(force_ocr)}:dpi={self.dpi}:chunk={self.chunk_size}"
+        expected_mode = (
+            f"force={int(force_ocr)}:dpi={self.dpi}:chunk={self.chunk_size}"
+            f":range={start_page or 1}-{end_page or 'end'}"
+        )
         if mode_marker.exists() and mode_marker.read_text(encoding="utf-8").strip() != expected_mode:
             shutil.rmtree(chunks_dir, ignore_errors=True)
             chunks_dir.mkdir(parents=True, exist_ok=True)
@@ -80,8 +85,8 @@ class OcrService:
             num_chunks = (total_pages + self.chunk_size - 1) // self.chunk_size
 
             for chunk_idx in range(num_chunks):
-                start_page = chunk_idx * self.chunk_size
-                end_page = min(start_page + self.chunk_size, total_pages)
+                chunk_start = chunk_idx * self.chunk_size
+                chunk_end = min(chunk_start + self.chunk_size, total_pages)
                 chunk_path = chunks_dir / f"chunk_{chunk_idx:04d}.pdf"
                 chunk_tmp = chunks_dir / f"chunk_{chunk_idx:04d}.tmp.pdf"
                 chunk_paths.append(chunk_path)
@@ -95,14 +100,14 @@ class OcrService:
                     self.repo.update_ocr_state(
                         doc_id,
                         status="running",
-                        processed_pages=end_page,
+                        processed_pages=chunk_end,
                         ocr_pages_done=ocr_pages_done,
                     )
                     continue
 
                 chunk_doc = fitz.open()
                 try:
-                    for idx in range(start_page, end_page):
+                    for idx in range(chunk_start, chunk_end):
                         if (
                             cancel_event.is_set()
                             or not sdir.exists()
@@ -115,7 +120,12 @@ class OcrService:
                             return
 
                         page = src_doc[idx]
-                        if not force_ocr and not page_needs_ocr(page):
+                        page_num = idx + 1
+                        in_range = (
+                            (start_page is None or page_num >= start_page)
+                            and (end_page is None or page_num <= end_page)
+                        )
+                        if not in_range or (not force_ocr and not page_needs_ocr(page)):
                             chunk_doc.insert_pdf(src_doc, from_page=idx, to_page=idx)
                         else:
                             pix = page.get_pixmap(dpi=self.dpi, colorspace=fitz.csGRAY)

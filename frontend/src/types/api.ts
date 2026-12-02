@@ -20,8 +20,15 @@ export interface DocumentInfo {
   ocr_pages_done: number;
   ocr_error: string | null;
   has_ocr_pdf: boolean;
+  estimated_remaining_seconds: number | null;
   created_at: string;
   updated_at: string;
+}
+
+export interface OcrOptions {
+  forceOcr?: boolean;
+  startPage?: number;
+  endPage?: number;
 }
 
 export interface SplitPart {

@@ -35,15 +35,15 @@ function formatRemaining(expiresAt: string | null): string | null {
 function statusDot(doc: DocumentInfo | null): { color: string; label: string } {
   if (!doc) return { color: "var(--text-muted)", label: "Aguardando PDF" };
   if (doc.ocr_status === "running" || doc.ocr_status === "queued") {
-    return { color: "var(--accent)", label: "OCR ativo" };
+    return { color: "var(--accent)", label: "Lendo páginas" };
   }
   if (doc.scanned_pages === 0 || (doc.ocr_status === "completed" && doc.has_ocr_pdf)) {
-    return { color: "var(--pos)", label: "Pesquisável" };
+    return { color: "var(--pos)", label: "Pronto para IA" };
   }
   if (doc.ocr_status === "failed" || doc.ocr_status === "interrupted") {
     return { color: "var(--neg)", label: "Interrompido" };
   }
-  return { color: "var(--accent)", label: "OCR pendente" };
+  return { color: "var(--accent)", label: "Precisa de leitura" };
 }
 
 export function Sidebar({
@@ -213,10 +213,10 @@ export function Sidebar({
         </button>
 
         <div className="space-y-0.5 text-xs" style={{ color: "var(--text-muted)" }}>
-          <div>Sessão isolada neste navegador</div>
+          <div>Acesso exclusivo deste navegador</div>
           {doc && remaining && (
             <div className="font-mono-num" style={{ color: "var(--text-secondary)" }}>
-              TTL restante: {remaining}
+              Exclusão automática em {remaining}
             </div>
           )}
         </div>

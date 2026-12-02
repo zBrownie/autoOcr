@@ -27,7 +27,14 @@ class InProcessOcrQueue:
         self._lock = threading.Lock()
         self._active: dict[str, tuple[threading.Event, Future]] = {}
 
-    def enqueue(self, session_id: str, doc_id: str, force_ocr: bool = False) -> None:
+    def enqueue(
+        self,
+        session_id: str,
+        doc_id: str,
+        force_ocr: bool = False,
+        start_page: int | None = None,
+        end_page: int | None = None,
+    ) -> None:
         with self._lock:
             if doc_id in self._active:
                 return
@@ -51,7 +58,12 @@ class InProcessOcrQueue:
                         self.repo.update_ocr_state(doc_id, status="cancelled")
                         return
                     self.ocr_service.process_document(
-                        session_id, doc_id, cancel_event, force_ocr=force_ocr
+                        session_id,
+                        doc_id,
+                        cancel_event,
+                        force_ocr=force_ocr,
+                        start_page=start_page,
+                        end_page=end_page,
                     )
                 finally:
                     with self._lock:

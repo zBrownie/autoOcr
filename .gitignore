@@ -19,5 +19,11 @@ data/
 .env
 .env.local
 
+# Desktop build artifacts
+dist-desktop/
+build-desktop/
+desktop/*.spec
+desktop/tesseract/
+
 # Superpowers scratch
 .superpowers/

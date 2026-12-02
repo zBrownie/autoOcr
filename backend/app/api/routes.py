@@ -133,10 +133,18 @@ def build_v1_router(container: AppContainer) -> APIRouter:
         doc_id: str,
         request: Request,
         force_ocr: bool = Query(default=False),
+        start_page: int | None = Query(default=None),
+        end_page: int | None = Query(default=None),
         session: dict[str, Any] = Depends(require_session),
     ) -> dict[str, Any]:
         try:
-            doc = container.documents.start_ocr(session["id"], doc_id, force_ocr=force_ocr)
+            doc = container.documents.start_ocr(
+                session["id"],
+                doc_id,
+                force_ocr=force_ocr,
+                start_page=start_page,
+                end_page=end_page,
+            )
             updated = container.repo.get_session_by_token(
                 request.headers.get("X-Session-Token", "")
             )
@@ -146,6 +154,8 @@ def build_v1_router(container: AppContainer) -> APIRouter:
             }
         except NotFoundError as exc:
             raise HTTPException(status_code=404, detail=str(exc)) from exc
+        except RangeValidationError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
         except (DiskFullError, QueueFullError) as exc:
             raise HTTPException(status_code=503, detail=str(exc)) from exc
 

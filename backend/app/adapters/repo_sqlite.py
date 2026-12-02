@@ -54,6 +54,7 @@ class SqliteRepository:
                     ocr_pages_done INTEGER NOT NULL DEFAULT 0,
                     ocr_error TEXT,
                     has_ocr_pdf INTEGER NOT NULL DEFAULT 0,
+                    ocr_started_at TEXT,
                     created_at TEXT NOT NULL,
                     updated_at TEXT NOT NULL,
                     FOREIGN KEY (session_id) REFERENCES sessions(id) ON DELETE CASCADE
@@ -73,6 +74,10 @@ class SqliteRepository:
                 );
                 """
             )
+            # Safe migration for existing SQLite databases
+            cols = {r["name"] for r in conn.execute("PRAGMA table_info(documents)").fetchall()}
+            if "ocr_started_at" not in cols:
+                conn.execute("ALTER TABLE documents ADD COLUMN ocr_started_at TEXT")
             conn.commit()
 
     def _session_dict(self, row: sqlite3.Row, raw_token: str | None = None) -> dict[str, Any]:
@@ -89,6 +94,23 @@ class SqliteRepository:
         return data
 
     def _doc_dict(self, row: sqlite3.Row) -> dict[str, Any]:
+        ocr_started_at = row["ocr_started_at"] if "ocr_started_at" in row.keys() else None
+        est_remaining: int | None = None
+        if (
+            row["ocr_status"] == "running"
+            and ocr_started_at
+            and row["processed_pages"] > 0
+            and row["processed_pages"] < row["total_pages"]
+        ):
+            try:
+                elapsed = (_utc_now() - datetime.fromisoformat(ocr_started_at)).total_seconds()
+                if elapsed > 0:
+                    rate = elapsed / row["processed_pages"]
+                    remaining_pages = row["total_pages"] - row["processed_pages"]
+                    est_remaining = max(1, int(round(rate * remaining_pages)))
+            except Exception:
+                est_remaining = None
+
         return {
             "id": row["id"],
             "session_id": row["session_id"],
@@ -102,6 +124,7 @@ class SqliteRepository:
             "ocr_pages_done": row["ocr_pages_done"],
             "ocr_error": row["ocr_error"],
             "has_ocr_pdf": bool(row["has_ocr_pdf"]),
+            "estimated_remaining_seconds": est_remaining,
             "created_at": row["created_at"],
             "updated_at": row["updated_at"],
         }
@@ -223,6 +246,11 @@ class SqliteRepository:
         if has_ocr_pdf is not None:
             fields.append("has_ocr_pdf = ?")
             values.append(1 if has_ocr_pdf else 0)
+        if status == "running" and processed_pages == 0:
+            fields.append("ocr_started_at = ?")
+            values.append(now)
+        elif status in ("completed", "cancelled", "failed", "interrupted", "idle"):
+            fields.append("ocr_started_at = NULL")
         values.append(doc_id)
         with self._connect() as conn:
             conn.execute(

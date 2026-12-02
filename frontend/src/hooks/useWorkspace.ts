@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiError, apiClient } from "../services/apiClient";
-import type { DocumentInfo, SplitPart, SplitPayload } from "../types/api";
+import type { DocumentInfo, OcrOptions, SplitPart, SplitPayload } from "../types/api";
 
 export function useWorkspace() {
   const [token, setToken] = useState<string | null>(null);
@@ -12,7 +12,10 @@ export function useWorkspace() {
   const [uploadProgress, setUploadProgress] = useState(0);
   const [splitting, setSplitting] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [downloadedOnce, setDownloadedOnce] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  const prevStatusRef = useRef<string | null>(null);
 
   const initSession = useCallback(async () => {
     setLoadingSession(true);
@@ -23,6 +26,7 @@ export function useWorkspace() {
       setExpiresAt(state.expires_at);
       setDocument(state.document);
       setSplits(state.splits || []);
+      prevStatusRef.current = state.document?.ocr_status ?? null;
     } catch (err) {
       setError(err instanceof Error ? err.message : "Não foi possível iniciar a sessão.");
     } finally {
@@ -33,6 +37,24 @@ export function useWorkspace() {
   useEffect(() => {
     initSession();
   }, [initSession]);
+
+  // Notify browser when OCR finishes
+  useEffect(() => {
+    const current = document?.ocr_status ?? null;
+    const prev = prevStatusRef.current;
+    if ((prev === "running" || prev === "queued") && current === "completed") {
+      try {
+        if (typeof window !== "undefined" && "Notification" in window && Notification.permission === "granted") {
+          new Notification("AutosOCR — Leitura concluída", {
+            body: `O processo ${document?.filename ?? ""} está pronto para dividir e baixar.`,
+          });
+        }
+      } catch {
+        // Ignore notification errors
+      }
+    }
+    prevStatusRef.current = current;
+  }, [document?.ocr_status, document?.filename]);
 
   // Poll OCR status while queued or running
   useEffect(() => {
@@ -62,6 +84,7 @@ export function useWorkspace() {
       setError(null);
       setUploading(true);
       setUploadProgress(0);
+      setDownloadedOnce(false);
       try {
         const res = await apiClient.uploadDocument(token, file, setUploadProgress);
         setDocument(res.document);
@@ -77,15 +100,15 @@ export function useWorkspace() {
   );
 
   const handleStartOcr = useCallback(
-    async (forceOcr = false) => {
+    async (options: OcrOptions = {}) => {
       if (!token || !document) return;
       setError(null);
       try {
-        const res = await apiClient.startOcr(token, document.id, forceOcr);
+        const res = await apiClient.startOcr(token, document.id, options);
         setDocument(res.document);
         setExpiresAt(res.expires_at);
       } catch (err) {
-        setError(err instanceof Error ? err.message : "Erro ao iniciar o OCR.");
+        setError(err instanceof Error ? err.message : "Erro ao iniciar a leitura de texto.");
       }
     },
     [token, document]
@@ -98,7 +121,7 @@ export function useWorkspace() {
       const res = await apiClient.cancelOcr(token, document.id);
       setDocument(res.document);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Erro ao cancelar o OCR.");
+      setError(err instanceof Error ? err.message : "Erro ao cancelar a leitura.");
     }
   }, [token, document]);
 
@@ -126,6 +149,7 @@ export function useWorkspace() {
       setError(null);
       try {
         await apiClient.downloadFile(token, path, fallbackFilename);
+        setDownloadedOnce(true);
       } catch (err) {
         setError(err instanceof Error ? err.message : "Erro ao baixar arquivo.");
       }
@@ -141,6 +165,7 @@ export function useWorkspace() {
       await apiClient.deleteDocument(token, document.id);
       setDocument(null);
       setSplits([]);
+      setDownloadedOnce(false);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Erro ao excluir o processo.");
     } finally {
@@ -157,8 +182,10 @@ export function useWorkspace() {
     uploadProgress,
     splitting,
     deleting,
+    downloadedOnce,
     error,
     clearError: () => setError(null),
+    dismissDownloadReminder: () => setDownloadedOnce(false),
     handleUpload,
     handleStartOcr,
     handleCancelOcr,

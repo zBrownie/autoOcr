@@ -131,6 +131,14 @@ def test_full_flow_upload_ocr_split_download_and_delete(tmp_path: Path) -> None:
         # Trigger OCR
         ocr_res = client.post(f"/api/v1/documents/{doc_id}/ocr", headers=headers)
         assert ocr_res.status_code == 200
+        assert "estimated_remaining_seconds" in ocr_res.json()["document"]
+
+        # Invalid OCR page range returns 400
+        bad_ocr = client.post(
+            f"/api/v1/documents/{doc_id}/ocr?start_page=4&end_page=2",
+            headers=headers,
+        )
+        assert bad_ocr.status_code == 400
 
         # Poll until completed
         status = None

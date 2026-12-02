@@ -4,7 +4,12 @@ import tempfile
 from typing import Any
 
 from app.config import Settings
-from app.domain.exceptions import DiskFullError, InvalidPdfError, NotFoundError
+from app.domain.exceptions import (
+    DiskFullError,
+    InvalidPdfError,
+    NotFoundError,
+    RangeValidationError,
+)
 from app.ports.queue import JobQueue
 from app.ports.repository import SessionRepository
 from app.ports.storage import FileStorage
@@ -65,14 +70,34 @@ class DocumentService:
         return doc
 
     def start_ocr(
-        self, session_id: str, doc_id: str, force_ocr: bool = False
+        self,
+        session_id: str,
+        doc_id: str,
+        force_ocr: bool = False,
+        start_page: int | None = None,
+        end_page: int | None = None,
     ) -> dict[str, Any]:
         doc = self._require_doc(session_id, doc_id)
+        total = doc["total_pages"]
+        if start_page is not None or end_page is not None:
+            s = start_page if start_page is not None else 1
+            e = end_page if end_page is not None else total
+            if s < 1 or e < 1 or s > e or e > total:
+                raise RangeValidationError(
+                    f"Intervalo de leitura inválido ({s} a {e}). Informe páginas entre 1 e {total}."
+                )
+            start_page, end_page = s, e
         if not self.storage.has_enough_disk_space(self.settings.min_free_disk_mb):
             raise DiskFullError(
                 "Servidor temporariamente cheio, tente novamente em alguns minutos."
             )
-        self.queue.enqueue(session_id, doc["id"], force_ocr=force_ocr)
+        self.queue.enqueue(
+            session_id,
+            doc["id"],
+            force_ocr=force_ocr,
+            start_page=start_page,
+            end_page=end_page,
+        )
         self.repo.touch_session(session_id)
         return self._require_doc(session_id, doc_id)
 

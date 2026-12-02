@@ -129,6 +129,28 @@ def test_ocr_chunked_resumes_from_completed_chunks(temp_data_dir: Path) -> None:
         assert len(out) == 4
 
 
+def test_ocr_page_range_only_processes_selected_pages(temp_data_dir: Path) -> None:
+    storage, repo, session, doc = _setup_doc(temp_data_dir, text_pages=0, image_pages=4)
+    engine = FakeOcrEngine()
+    service = OcrService(repo=repo, storage=storage, engine=engine)
+
+    service.process_document(
+        session["id"],
+        doc["id"],
+        threading.Event(),
+        start_page=3,
+        end_page=4,
+    )
+
+    assert engine.calls == 2
+    with fitz.open(storage.ocr_pdf_path(session["id"])) as out:
+        assert len(out) == 4
+        assert len(out[0].get_text("text").strip()) == 0
+        assert len(out[1].get_text("text").strip()) == 0
+        assert "Texto reconhecido via OCR" in out[2].get_text("text")
+        assert "Texto reconhecido via OCR" in out[3].get_text("text")
+
+
 def test_ocr_cancellation_during_processing(temp_data_dir: Path) -> None:
     storage, repo, session, doc = _setup_doc(temp_data_dir, text_pages=0, image_pages=4)
     engine = FakeOcrEngine(delay_seconds=0.15)

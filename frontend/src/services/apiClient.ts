@@ -1,4 +1,4 @@
-import type { DocumentInfo, SessionState, SplitPart, SplitPayload } from "../types/api";
+import type { DocumentInfo, OcrOptions, SessionState, SplitPart, SplitPayload } from "../types/api";
 
 const STORAGE_KEY = "autos_ocr_session_token";
 const API_BASE = (import.meta.env.VITE_API_BASE_URL || "").replace(/\/$/, "");
@@ -129,10 +129,14 @@ export const apiClient = {
   async startOcr(
     token: string,
     docId: string,
-    forceOcr = false
+    options: OcrOptions = {}
   ): Promise<{ expires_at: string; document: DocumentInfo }> {
-    const query = forceOcr ? "?force_ocr=true" : "";
-    return requestJson(`/documents/${docId}/ocr${query}`, { method: "POST" }, token);
+    const params = new URLSearchParams();
+    if (options.forceOcr) params.set("force_ocr", "true");
+    if (options.startPage != null) params.set("start_page", String(options.startPage));
+    if (options.endPage != null) params.set("end_page", String(options.endPage));
+    const qs = params.toString();
+    return requestJson(`/documents/${docId}/ocr${qs ? `?${qs}` : ""}`, { method: "POST" }, token);
   },
 
   async cancelOcr(token: string, docId: string): Promise<{ document: DocumentInfo }> {
