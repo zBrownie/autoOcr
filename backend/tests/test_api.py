@@ -47,7 +47,7 @@ def test_health_and_session_creation_and_restore(tmp_path: Path) -> None:
         assert ver.status_code == 200
         ver_body = ver.json()
         assert ver_body["name"] == "AutosOCR"
-        assert ver_body["version"] == "1.1.0"
+        assert ver_body["version"] == "1.2.0"
         assert "commit" in ver_body
 
         sess = client.post("/api/v1/session").json()
