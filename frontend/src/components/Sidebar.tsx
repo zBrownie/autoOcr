@@ -132,11 +132,18 @@ export function Sidebar({
           className="flex items-center justify-between pb-4"
           style={{ borderBottom: "1px solid var(--border-hairline)" }}
         >
-          <span
-            className="text-base font-semibold tracking-tight"
-            style={{ color: "var(--text-primary)" }}
-          >
-            AutosOCR
+          <span className="inline-flex items-center gap-2.5">
+            <img
+              src="/icon-192.png"
+              alt="AutosOCR"
+              className="h-6 w-6 rounded-md object-cover"
+            />
+            <span
+              className="text-base font-semibold tracking-tight"
+              style={{ color: "var(--text-primary)" }}
+            >
+              AutosOCR
+            </span>
           </span>
           <span
             className="inline-flex items-center gap-2 text-xs"

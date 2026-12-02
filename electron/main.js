@@ -162,6 +162,7 @@ async function startApp() {
     minWidth: 960,
     minHeight: 640,
     backgroundColor: "#141415",
+    icon: path.join(__dirname, "build", "icon.ico"),
     title: `AutosOCR v${APP_VERSION}`,
     webPreferences: {
       preload: path.join(__dirname, "preload.js"),

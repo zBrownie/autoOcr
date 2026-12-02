@@ -27,6 +27,12 @@ if (Test-Path (Join-Path $PortableTesseract "tesseract.exe")) {
     Write-Host "    [Nota] Pasta desktop\tesseract\ não encontrada; o .exe usará o Tesseract instalado no Windows." -ForegroundColor Yellow
 }
 
+$IconPath = Join-Path $PSScriptRoot "icon.ico"
+$IconArgs = @()
+if (Test-Path $IconPath) {
+    $IconArgs = @("--icon", $IconPath)
+}
+
 & $VenvPython -m PyInstaller `
     --noconfirm `
     --clean `
@@ -36,6 +42,7 @@ if (Test-Path (Join-Path $PortableTesseract "tesseract.exe")) {
     --distpath $DistOut `
     --workpath (Join-Path $Root "build-desktop") `
     --specpath $PSScriptRoot `
+    @IconArgs `
     @AddDataArgs `
     (Join-Path $PSScriptRoot "launcher.py")
 
