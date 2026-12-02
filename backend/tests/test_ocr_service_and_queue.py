@@ -1,0 +1,142 @@
+from pathlib import Path
+import threading
+import time
+
+import fitz
+import pytest
+
+from app.adapters.queue_inprocess import InProcessOcrQueue
+from app.adapters.repo_sqlite import SqliteRepository
+from app.adapters.storage_local import LocalDiskStorage
+from app.domain.exceptions import QueueFullError
+from app.services.ocr_service import OcrService
+from tests.conftest import create_mixed_pdf
+
+
+class FakeOcrEngine:
+    def __init__(self, delay_seconds: float = 0.0) -> None:
+        self.calls = 0
+        self.delay_seconds = delay_seconds
+        self.lock = threading.Lock()
+
+    def ocr_page(self, image_png_bytes: bytes, lang: str = "por") -> bytes:
+        if self.delay_seconds > 0:
+            time.sleep(self.delay_seconds)
+        with self.lock:
+            self.calls += 1
+            n = self.calls
+        doc = fitz.open()
+        try:
+            page = doc.new_page(width=595, height=842)
+            page.insert_text(
+                (72, 100),
+                f"Texto reconhecido via OCR na pagina escaneada {n} ({lang}).",
+                fontsize=12,
+            )
+            return doc.tobytes()
+        finally:
+            doc.close()
+
+
+def _setup_doc(temp_data_dir: Path, text_pages: int = 2, image_pages: int = 2):
+    storage = LocalDiskStorage(temp_data_dir)
+    repo = SqliteRepository(temp_data_dir / "app.db")
+    repo.init()
+    session = repo.create_session()
+    sdir = storage.session_dir(session["id"])
+    sdir.mkdir(parents=True, exist_ok=True)
+    create_mixed_pdf(storage.original_pdf_path(session["id"]), text_pages, image_pages)
+    doc = repo.create_or_replace_document(
+        session_id=session["id"],
+        filename="autos.pdf",
+        size_bytes=storage.original_pdf_path(session["id"]).stat().st_size,
+        total_pages=text_pages + image_pages,
+        text_pages=text_pages,
+        scanned_pages=image_pages,
+    )
+    return storage, repo, session, doc
+
+
+def test_ocr_skips_text_pages_and_ocrs_scanned_pages(temp_data_dir: Path) -> None:
+    storage, repo, session, doc = _setup_doc(temp_data_dir, text_pages=2, image_pages=2)
+    engine = FakeOcrEngine()
+    service = OcrService(repo=repo, storage=storage, engine=engine)
+
+    service.process_document(session["id"], doc["id"], threading.Event())
+
+    assert engine.calls == 2
+    ocr_pdf = storage.ocr_pdf_path(session["id"])
+    assert ocr_pdf.exists()
+    assert not storage.ocr_tmp_path(session["id"]).exists()
+
+    with fitz.open(ocr_pdf) as out:
+        assert len(out) == 4
+        for idx in range(4):
+            assert len(out[idx].get_text("text").strip()) >= 20
+
+    updated = repo.get_document_for_session(session["id"], doc["id"])
+    assert updated is not None
+    assert updated["ocr_status"] == "completed"
+    assert updated["has_ocr_pdf"] is True
+    assert updated["processed_pages"] == 4
+    assert updated["ocr_pages_done"] == 2
+
+
+def test_ocr_cancellation_during_processing(temp_data_dir: Path) -> None:
+    storage, repo, session, doc = _setup_doc(temp_data_dir, text_pages=0, image_pages=4)
+    engine = FakeOcrEngine(delay_seconds=0.15)
+    service = OcrService(repo=repo, storage=storage, engine=engine)
+    queue = InProcessOcrQueue(ocr_service=service, repo=repo, max_concurrent=1, max_queue=5)
+    try:
+        queue.enqueue(session["id"], doc["id"])
+        time.sleep(0.1)
+        queue.cancel(doc["id"])
+        # Wait for worker thread to exit cleanly
+        deadline = time.time() + 5
+        while queue.is_active(doc["id"]) and time.time() < deadline:
+            time.sleep(0.05)
+
+        updated = repo.get_document_for_session(session["id"], doc["id"])
+        assert updated is not None
+        assert updated["ocr_status"] == "cancelled"
+        assert not storage.ocr_pdf_path(session["id"]).exists()
+        assert not storage.ocr_tmp_path(session["id"]).exists()
+    finally:
+        queue.shutdown()
+
+
+def test_ocr_queue_full_raises(temp_data_dir: Path) -> None:
+    storage, repo, s1, d1 = _setup_doc(temp_data_dir, text_pages=0, image_pages=3)
+    s2 = repo.create_session()
+    storage.session_dir(s2["id"]).mkdir(parents=True, exist_ok=True)
+    create_mixed_pdf(storage.original_pdf_path(s2["id"]), 0, 2)
+    d2 = repo.create_or_replace_document(s2["id"], "b.pdf", 100, 2, 0, 2)
+
+    engine = FakeOcrEngine(delay_seconds=0.2)
+    service = OcrService(repo=repo, storage=storage, engine=engine)
+    queue = InProcessOcrQueue(ocr_service=service, repo=repo, max_concurrent=1, max_queue=1)
+    try:
+        queue.enqueue(s1["id"], d1["id"])
+        with pytest.raises(QueueFullError):
+            queue.enqueue(s2["id"], d2["id"])
+    finally:
+        queue.cancel(d1["id"])
+        queue.shutdown()
+
+
+def test_ocr_handles_delete_during_processing_cleanly(temp_data_dir: Path) -> None:
+    storage, repo, session, doc = _setup_doc(temp_data_dir, text_pages=0, image_pages=3)
+    engine = FakeOcrEngine(delay_seconds=0.1)
+    service = OcrService(repo=repo, storage=storage, engine=engine)
+    queue = InProcessOcrQueue(ocr_service=service, repo=repo, max_concurrent=1, max_queue=5)
+    try:
+        queue.enqueue(session["id"], doc["id"])
+        time.sleep(0.08)
+        queue.cancel(doc["id"], wait=True)
+        repo.delete_document(session["id"], doc["id"])
+        storage.delete_session_files(session["id"])
+
+        assert not storage.session_dir(session["id"]).exists()
+        assert repo.get_document_for_session(session["id"], doc["id"]) is None
+    finally:
+        queue.shutdown()
