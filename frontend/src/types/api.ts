@@ -43,7 +43,7 @@ export interface SplitPart {
 
 export interface SessionState {
   token?: string;
-  expires_at: string;
+  expires_at: string | null;
   document: DocumentInfo | null;
   splits: SplitPart[];
 }

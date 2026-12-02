@@ -81,8 +81,10 @@ class SqliteRepository:
             conn.commit()
 
     def _session_dict(self, row: sqlite3.Row, raw_token: str | None = None) -> dict[str, Any]:
-        last_act = datetime.fromisoformat(row["last_activity_at"])
-        expires_at = (last_act + timedelta(hours=self.ttl_hours)).isoformat()
+        expires_at: str | None = None
+        if self.ttl_hours > 0:
+            last_act = datetime.fromisoformat(row["last_activity_at"])
+            expires_at = (last_act + timedelta(hours=self.ttl_hours)).isoformat()
         data: dict[str, Any] = {
             "id": row["id"],
             "created_at": row["created_at"],
@@ -329,6 +331,8 @@ class SqliteRepository:
             return cur.rowcount
 
     def delete_expired_sessions(self, ttl_hours: int) -> list[str]:
+        if ttl_hours <= 0:
+            return []
         cutoff = (_utc_now() - timedelta(hours=ttl_hours)).isoformat()
         with self._connect() as conn:
             rows = conn.execute(

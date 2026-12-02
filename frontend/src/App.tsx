@@ -126,7 +126,7 @@ export default function App() {
                 className="surface-raised h-8 rounded-md px-2.5 text-xs"
                 style={{ color: "var(--text-secondary)" }}
               >
-                Manter por 24h
+                {expiresAt ? "Manter por 24h" : "Manter salvo"}
               </button>
             </div>
           </div>
@@ -147,6 +147,7 @@ export default function App() {
             uploading={uploading}
             uploadProgress={uploadProgress}
             hasActiveDoc={Boolean(document)}
+            isOfflineDesktop={!expiresAt}
             onUpload={async (file) => {
               await handleUpload(file);
               setActiveView("workspace");

@@ -5,6 +5,7 @@ interface UploadZoneProps {
   uploading: boolean;
   uploadProgress: number;
   hasActiveDoc: boolean;
+  isOfflineDesktop?: boolean;
   onUpload: (file: File) => Promise<void>;
 }
 
@@ -14,6 +15,7 @@ export function UploadZone({
   uploading,
   uploadProgress,
   hasActiveDoc,
+  isOfflineDesktop = false,
   onUpload,
 }: UploadZoneProps) {
   const inputRef = useRef<HTMLInputElement | null>(null);
@@ -162,9 +164,9 @@ export function UploadZone({
         >
           <Lock className="mt-0.5 h-4 w-4 shrink-0" strokeWidth={1.5} />
           <span>
-            Privacidade garantida: nenhuma outra pessoa pode visualizar seu arquivo. Você pode
-            fechar esta aba e voltar depois neste mesmo navegador; após 24 horas sem atividade (ou
-            ao clicar em excluir), tudo é apagado definitivamente.
+            {isOfflineDesktop
+              ? "Processamento 100% local neste computador. Seus autos nunca saem da sua máquina e permanecem salvos até você optar por excluí-los."
+              : "Privacidade garantida: nenhuma outra pessoa pode visualizar seu arquivo. Você pode fechar esta aba e voltar depois neste mesmo navegador; após 24 horas sem atividade (ou ao clicar em excluir), tudo é apagado definitivamente."}
           </span>
         </div>
       </section>

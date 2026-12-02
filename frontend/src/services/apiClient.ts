@@ -136,7 +136,7 @@ export const apiClient = {
     token: string,
     docId: string,
     options: OcrOptions = {}
-  ): Promise<{ expires_at: string; document: DocumentInfo }> {
+  ): Promise<{ expires_at: string | null; document: DocumentInfo }> {
     const params = new URLSearchParams();
     if (options.forceOcr) params.set("force_ocr", "true");
     if (options.startPage != null) params.set("start_page", String(options.startPage));
@@ -157,7 +157,7 @@ export const apiClient = {
     token: string,
     docId: string,
     payload: SplitPayload
-  ): Promise<{ expires_at: string; splits: SplitPart[] }> {
+  ): Promise<{ expires_at: string | null; splits: SplitPart[] }> {
     return requestJson(
       `/documents/${docId}/split`,
       {

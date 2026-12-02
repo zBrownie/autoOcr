@@ -44,6 +44,25 @@ def test_session_lifecycle_and_ttl_expiry(temp_data_dir: Path) -> None:
     assert repo.get_session_by_token(session["token"]) is None
 
 
+def test_ttl_zero_disables_auto_expiration(temp_data_dir: Path) -> None:
+    repo = SqliteRepository(temp_data_dir / "app.db", ttl_hours=0)
+    repo.init()
+
+    session = repo.create_session()
+    assert session["expires_at"] is None
+
+    old_ts = (datetime.now(timezone.utc) - timedelta(days=10)).isoformat()
+    with sqlite3.connect(temp_data_dir / "app.db") as conn:
+        conn.execute(
+            "UPDATE sessions SET last_activity_at = ? WHERE id = ?",
+            (old_ts, session["id"]),
+        )
+        conn.commit()
+
+    assert repo.delete_expired_sessions(ttl_hours=0) == []
+    assert repo.get_session_by_token(session["token"]) is not None
+
+
 def test_replace_document_wipes_previous_records(temp_data_dir: Path) -> None:
     repo = SqliteRepository(temp_data_dir / "app.db")
     repo.init()

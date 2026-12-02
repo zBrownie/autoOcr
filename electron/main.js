@@ -192,6 +192,7 @@ async function startApp() {
         ...process.env,
         AUTOS_OCR_NO_BROWSER: "1",
         AUTOS_OCR_PORT: String(port),
+        SESSION_TTL_HOURS: "0",
         APP_VERSION: APP_VERSION,
         APP_ENV: "electron",
       },

@@ -253,7 +253,11 @@ export function Sidebar({
         </button>
 
         <div className="space-y-0.5 text-xs" style={{ color: "var(--text-muted)" }}>
-          <div>Acesso exclusivo deste navegador</div>
+          <div>
+            {expiresAt
+              ? "Acesso exclusivo deste navegador"
+              : "Salvo localmente neste computador"}
+          </div>
           {doc && remaining && (
             <div className="font-mono-num" style={{ color: "var(--text-secondary)" }}>
               Exclusão automática em {remaining}
