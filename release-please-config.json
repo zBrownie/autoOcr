@@ -11,7 +11,7 @@
   "packages": {
     "electron": {
       "release-type": "node",
-      "package-name": "AutosOCR Desktop",
+      "package-name": "autos-ocr-desktop",
       "changelog-path": "CHANGELOG.md"
     }
   }
