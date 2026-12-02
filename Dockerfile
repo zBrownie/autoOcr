@@ -40,6 +40,7 @@ WORKDIR /app/backend
 COPY backend/requirements.txt ./
 RUN pip install --no-cache-dir -r requirements.txt
 
+COPY VERSION /app/VERSION
 COPY backend/app ./app
 RUN mkdir -p /data
 

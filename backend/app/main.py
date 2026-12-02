@@ -11,6 +11,7 @@ from app.api.routes import build_v1_router
 from app.config import Settings
 from app.container import build_container
 from app.ports.ocr import OcrEngine
+from app.version import get_version_info, read_app_version
 
 
 def create_app(
@@ -50,7 +51,7 @@ def create_app(
 
     app = FastAPI(
         title="AutosOCR API",
-        version="1.0.0",
+        version=read_app_version(),
         lifespan=lifespan,
     )
 
@@ -67,6 +68,14 @@ def create_app(
     @app.get("/api/health")
     def health() -> dict[str, str]:
         return {"status": "ok"}
+
+    @app.get("/version")
+    @app.get("/api/version")
+    def version() -> dict[str, object]:
+        return get_version_info(
+            ocr_dpi=container.settings.ocr_dpi,
+            ocr_chunk_size=container.settings.ocr_chunk_size,
+        )
 
     app.include_router(build_v1_router(container))
 

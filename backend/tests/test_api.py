@@ -43,6 +43,12 @@ def test_health_and_session_creation_and_restore(tmp_path: Path) -> None:
     pdf_path = create_mixed_pdf(tmp_path / "autos.pdf", text_pages=2, image_pages=2)
     with _make_client(tmp_path) as client:
         assert client.get("/api/health").json() == {"status": "ok"}
+        ver = client.get("/version")
+        assert ver.status_code == 200
+        ver_body = ver.json()
+        assert ver_body["name"] == "AutosOCR"
+        assert ver_body["version"] == "1.1.0"
+        assert "commit" in ver_body
 
         sess = client.post("/api/v1/session").json()
         token = sess["token"]
