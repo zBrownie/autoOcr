@@ -23,8 +23,15 @@ jobs:
       - name: Determinar versão e tag
         id: ver
         shell: pwsh
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_TAG: ${{ inputs.tag }}
+          REF_NAME: ${{ github.ref_name }}
         run: |
-          $tag = if ("${{ github.event_name }}" -eq "workflow_dispatch") { "${{ inputs.tag }}" } else { "${{ github.ref_name }}" }
+          $tag = if ($env:EVENT_NAME -eq "workflow_dispatch") { $env:INPUT_TAG } else { $env:REF_NAME }
+          if ($tag -notmatch '^v?\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$') {
+            throw "Tag inválida: '$tag'. Use formato semver (ex.: v2.2.1)."
+          }
           $version = $tag.TrimStart("v")
           echo "tag=$tag" >> $env:GITHUB_OUTPUT
           echo "version=$version" >> $env:GITHUB_OUTPUT
@@ -47,7 +54,7 @@ jobs:
         shell: pwsh
         run: |
           python -m venv backend\.venv
-          backend\.venv\Scripts\pip.exe install --no-cache-dir -r backend\requirements.txt pyinstaller
+          backend\.venv\Scripts\pip.exe install --no-cache-dir -r backend\requirements.txt pyinstaller==6.12.0
 
       - name: Baixar Tesseract 5.4 portátil + idioma português (por)
         shell: pwsh
@@ -58,12 +65,12 @@ jobs:
           $sevenZip = (Get-Command 7z -ErrorAction SilentlyContinue)?.Source
           if (-not $sevenZip) { $sevenZip = "C:\Program Files\7-Zip\7z.exe" }
           & $sevenZip x -y "-odesktop\tesseract" $setup | Out-Null
-          $global:LASTEXITCODE = 0
-          if (-not (Test-Path "desktop\tesseract\tesseract.exe")) {
-            throw "Falha ao extrair tesseract.exe do instalador."
+          if ($LASTEXITCODE -gt 2 -or -not (Test-Path "desktop\tesseract\tesseract.exe")) {
+            throw "Falha ao extrair tesseract.exe do instalador (7z exit $LASTEXITCODE)."
           }
+          $global:LASTEXITCODE = 0
           Remove-Item -Recurse -Force 'desktop\tesseract\$PLUGINSDIR' -ErrorAction SilentlyContinue
-          Invoke-WebRequest -Uri "https://github.com/tesseract-ocr/tessdata_fast/raw/main/por.traineddata" -OutFile "desktop\tesseract\tessdata\por.traineddata"
+          Invoke-WebRequest -Uri "https://github.com/tesseract-ocr/tessdata_fast/raw/4.1.0/por.traineddata" -OutFile "desktop\tesseract\tessdata\por.traineddata"
 
       - name: Empacotar backend + frontend + Tesseract
         shell: pwsh
@@ -76,19 +83,27 @@ jobs:
       - name: Sincronizar versão no electron/package.json e gerar instalador
         shell: pwsh
         working-directory: electron
+        env:
+          RELEASE_VERSION: ${{ steps.ver.outputs.version }}
         run: |
-          node -e "const fs=require('fs'); const p='package.json'; const j=JSON.parse(fs.readFileSync(p,'utf8')); j.version='${{ steps.ver.outputs.version }}'; fs.writeFileSync(p, JSON.stringify(j, null, 2)+'\n');"
-          npm install
+          node -e "const fs=require('fs'); const p='package.json'; const j=JSON.parse(fs.readFileSync(p,'utf8')); j.version=process.env.RELEASE_VERSION; fs.writeFileSync(p, JSON.stringify(j, null, 2)+'\n');"
+          npm ci
           npm run dist:win
-          if (-not (Get-ChildItem "dist\AutosOCR-Setup-*.exe" -ErrorAction SilentlyContinue)) {
+          $setupFile = Get-ChildItem "dist\AutosOCR-Setup-*.exe" -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (-not $setupFile) {
             throw "Instalador NSIS não foi gerado em electron\dist\"
           }
+          $hash = (Get-FileHash -Algorithm SHA256 -Path $setupFile.FullName).Hash.ToLowerInvariant()
+          "$hash  $($setupFile.Name)" | Set-Content -Path "dist\SHA256SUMS.txt" -Encoding ASCII
 
       - name: Gerar Changelog automático desde a última tag
         id: notes
         shell: pwsh
+        env:
+          CURRENT_TAG: ${{ steps.ver.outputs.tag }}
+          REPO_NAME: ${{ github.repository }}
         run: |
-          $currentTag = "${{ steps.ver.outputs.tag }}"
+          $currentTag = $env:CURRENT_TAG
           $prevTag = (git tag --sort=-v:refname | Where-Object { $_ -ne $currentTag } | Select-Object -First 1)
           $range = if ($prevTag) { "$prevTag..HEAD" } else { "HEAD" }
           $commits = git log $range --pretty=format:"%s (%h)" --no-merges
@@ -111,7 +126,7 @@ jobs:
           if ($perfs.Count -gt 0) { $body += "### Desempenho"; $body += $perfs; $body += "" }
           if ($others.Count -gt 0) { $body += "### Outras alterações"; $body += $others; $body += "" }
           if ($prevTag) {
-            $body += "**Comparação completa:** https://github.com/${{ github.repository }}/compare/$prevTag...$currentTag"
+            $body += "**Comparação completa:** https://github.com/$($env:REPO_NAME)/compare/$prevTag...$currentTag"
           }
 
           $body -join "`n" | Set-Content -Path release-notes.md -Encoding UTF8
@@ -122,4 +137,6 @@ jobs:
           tag_name: ${{ steps.ver.outputs.tag }}
           name: AutosOCR Desktop ${{ steps.ver.outputs.tag }}
           body_path: release-notes.md
-          files: electron/dist/AutosOCR-Setup-*.exe
+          files: |
+            electron/dist/AutosOCR-Setup-*.exe
+            electron/dist/SHA256SUMS.txt

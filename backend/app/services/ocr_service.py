@@ -53,6 +53,9 @@ class OcrService:
             )
             return
 
+        if cancel_event.is_set() or not ddir.exists():
+            return
+
         if tmp_pdf.exists():
             tmp_pdf.unlink(missing_ok=True)
 
@@ -128,7 +131,16 @@ class OcrService:
                         if not in_range or (not force_ocr and not page_needs_ocr(page)):
                             chunk_doc.insert_pdf(src_doc, from_page=idx, to_page=idx)
                         else:
-                            pix = page.get_pixmap(dpi=self.dpi, colorspace=fitz.csGRAY)
+                            max_render_dim = 4096
+                            scale = self.dpi / 72.0
+                            rect = page.rect
+                            max_side = max(rect.width, rect.height, 1.0)
+                            if max_side * scale > max_render_dim:
+                                scale = max_render_dim / max_side
+                            pix = page.get_pixmap(
+                                matrix=fitz.Matrix(scale, scale),
+                                colorspace=fitz.csGRAY,
+                            )
                             png_bytes = pix.tobytes("png")
                             del pix
 
@@ -154,9 +166,25 @@ class OcrService:
                             ocr_pages_done=ocr_pages_done,
                         )
 
+                    if (
+                        cancel_event.is_set()
+                        or not ddir.exists()
+                        or self.repo.get_document_for_session(session_id, doc_id) is None
+                    ):
+                        chunk_tmp.unlink(missing_ok=True)
+                        self._abort_cleanup(
+                            doc_id, tmp_pdf, chunks_dir, ddir.exists(), clear_chunks=True
+                        )
+                        return
+
                     chunk_doc.save(chunk_tmp, garbage=2, deflate=True)
                 finally:
                     chunk_doc.close()
+
+                if cancel_event.is_set() or not ddir.exists():
+                    chunk_tmp.unlink(missing_ok=True)
+                    self._abort_cleanup(doc_id, tmp_pdf, chunks_dir, ddir.exists(), clear_chunks=True)
+                    return
 
                 os.replace(chunk_tmp, chunk_path)
                 gc.collect()

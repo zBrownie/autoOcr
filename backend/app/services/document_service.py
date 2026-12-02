@@ -127,7 +127,14 @@ class DocumentService:
 
         source_pdf = self.get_best_pdf_path(session_id, doc)
         splits_dir = self.storage.splits_dir(session_id, doc["id"])
-        parts = split_pdf(source_pdf, splits_dir, ranges)
+        parts = split_pdf(
+            source_pdf,
+            splits_dir,
+            ranges,
+            check_disk_space=lambda: self.storage.has_enough_disk_space(
+                self.settings.min_free_disk_mb
+            ),
+        )
         saved = self.repo.save_splits(doc["id"], parts)
         self.repo.touch_session(session_id)
         return saved

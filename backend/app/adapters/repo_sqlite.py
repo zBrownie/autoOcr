@@ -195,18 +195,36 @@ class SqliteRepository:
             ).fetchone()
         if row is None:
             return None
+        if self.ttl_hours > 0:
+            last_act = datetime.fromisoformat(row["last_activity_at"])
+            if _utc_now() >= last_act + timedelta(hours=self.ttl_hours):
+                return None
         return self._session_dict(row)
 
     def touch_session(self, session_id: str) -> dict[str, Any] | None:
-        now = _utc_now().isoformat()
+        now_dt = _utc_now()
+        now = now_dt.isoformat()
         with self._connect() as conn:
-            conn.execute(
-                "UPDATE sessions SET last_activity_at = ? WHERE id = ?",
-                (now, session_id),
-            )
+            if self.ttl_hours > 0:
+                cutoff = (now_dt - timedelta(hours=self.ttl_hours)).isoformat()
+                conn.execute(
+                    "UPDATE sessions SET last_activity_at = ? WHERE id = ? AND last_activity_at > ?",
+                    (now, session_id, cutoff),
+                )
+            else:
+                conn.execute(
+                    "UPDATE sessions SET last_activity_at = ? WHERE id = ?",
+                    (now, session_id),
+                )
             conn.commit()
             row = conn.execute("SELECT * FROM sessions WHERE id = ?", (session_id,)).fetchone()
-        return self._session_dict(row) if row is not None else None
+        if row is None:
+            return None
+        if self.ttl_hours > 0:
+            last_act = datetime.fromisoformat(row["last_activity_at"])
+            if now_dt >= last_act + timedelta(hours=self.ttl_hours):
+                return None
+        return self._session_dict(row)
 
     def create_document(
         self,

@@ -1,8 +1,11 @@
+import re
 from typing import Any, Literal
+from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, File, Header, HTTPException, Query, Request, UploadFile
 from fastapi.responses import FileResponse, PlainTextResponse
 from pydantic import BaseModel
+from starlette.concurrency import run_in_threadpool
 
 from app.api.rate_limit import SlidingWindowRateLimiter
 from app.container import AppContainer
@@ -22,13 +25,21 @@ class SplitRequest(BaseModel):
     ranges: str | None = None
 
 
+def _build_content_disposition(filename: str) -> str:
+    safe_ascii = re.sub(r"[^A-Za-z0-9._-]", "_", filename).strip("._") or "processo.txt"
+    encoded = quote(filename, safe="")
+    return f"attachment; filename=\"{safe_ascii}\"; filename*=utf-8''{encoded}"
+
+
 def build_v1_router(container: AppContainer) -> APIRouter:
     router = APIRouter(prefix="/api/v1", tags=["v1"])
     session_limiter = SlidingWindowRateLimiter(
-        max_requests=container.settings.rate_limit_sessions_per_hour
+        max_requests=container.settings.rate_limit_sessions_per_hour,
+        trusted_proxies=container.settings.trusted_proxies,
     )
     upload_limiter = SlidingWindowRateLimiter(
-        max_requests=container.settings.rate_limit_uploads_per_hour
+        max_requests=container.settings.rate_limit_uploads_per_hour,
+        trusted_proxies=container.settings.trusted_proxies,
     )
 
     def require_session(
@@ -102,7 +113,8 @@ def build_v1_router(container: AppContainer) -> APIRouter:
             if total_bytes == 0:
                 raise HTTPException(status_code=400, detail="O arquivo enviado está vazio.")
 
-            doc = container.documents.register_uploaded_pdf(
+            doc = await run_in_threadpool(
+                container.documents.register_uploaded_pdf,
                 session_id=session["id"],
                 filename=file.filename or "processo.pdf",
                 temp_pdf_path=temp_path,
@@ -130,8 +142,11 @@ def build_v1_router(container: AppContainer) -> APIRouter:
         except Exception as exc:
             temp_path.unlink(missing_ok=True)
             raise HTTPException(
-                status_code=500, detail=f"Erro ao processar upload: {exc}"
+                status_code=500, detail="Erro interno ao processar upload."
             ) from exc
+        except BaseException:
+            temp_path.unlink(missing_ok=True)
+            raise
 
     @router.post("/documents/{doc_id}/ocr")
     def start_ocr(
@@ -240,7 +255,7 @@ def build_v1_router(container: AppContainer) -> APIRouter:
             return PlainTextResponse(
                 content=text,
                 media_type="text/plain; charset=utf-8",
-                headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+                headers={"Content-Disposition": _build_content_disposition(filename)},
             )
         except NotFoundError as exc:
             raise HTTPException(status_code=404, detail=str(exc)) from exc

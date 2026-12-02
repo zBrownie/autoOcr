@@ -13,7 +13,7 @@ SCANNED_IMAGE_MAX_CLEAN_TEXT = 400
 # Common Brazilian court digital-signature / e-SAJ / PJe margin stamps
 _COURT_STAMP_PATTERNS = (
     re.compile(
-        r"Para\s+conferir\s+o\s+original.*?c[oó]digo\s+[A-Za-z0-9\-/]+\.?",
+        r"Para\s+conferir\s+o\s+original.{0,300}?c[oó]digo\s+[A-Za-z0-9\-/]+\.?",
         re.IGNORECASE | re.DOTALL,
     ),
     re.compile(

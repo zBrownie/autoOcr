@@ -1,3 +1,4 @@
+from collections.abc import Callable
 from pathlib import Path
 import re
 import shutil
@@ -6,9 +7,10 @@ import zipfile
 
 import fitz
 
-from app.domain.exceptions import RangeValidationError
+from app.domain.exceptions import DiskFullError, RangeValidationError
 
 _SINGLE_OR_RANGE_RE = re.compile(r"^(\d+)(?:\s*-\s*(\d+))?$")
+MAX_SPLIT_PARTS = 50
 
 
 def parse_manual_ranges(spec: str, total_pages: int) -> list[tuple[int, int]]:
@@ -17,9 +19,17 @@ def parse_manual_ranges(spec: str, total_pages: int) -> list[tuple[int, int]]:
         raise RangeValidationError("Informe ao menos um intervalo de páginas (ex.: 1-150, 151-300).")
 
     ranges: list[tuple[int, int]] = []
+    seen: set[tuple[int, int]] = set()
     tokens = [part.strip() for part in spec.split(",") if part.strip()]
     if not tokens:
         raise RangeValidationError("Informe ao menos um intervalo de páginas válido.")
+    if len(tokens) > MAX_SPLIT_PARTS:
+        raise RangeValidationError(
+            f"Máximo de {MAX_SPLIT_PARTS} intervalos permitidos por divisão."
+        )
+
+    total_output_pages = 0
+    max_output_pages = max(total_pages * 2, total_pages + 50)
 
     for token in tokens:
         match = _SINGLE_OR_RANGE_RE.match(token)
@@ -40,7 +50,16 @@ def parse_manual_ranges(spec: str, total_pages: int) -> list[tuple[int, int]]:
             raise RangeValidationError(
                 f"Intervalo '{token}' excede o total de páginas do documento ({total_pages})."
             )
-        ranges.append((start, end))
+        pair = (start, end)
+        if pair in seen:
+            raise RangeValidationError(f"Intervalo duplicado: '{token}'.")
+        seen.add(pair)
+        total_output_pages += end - start + 1
+        if total_output_pages > max_output_pages:
+            raise RangeValidationError(
+                "Os intervalos informados excedem o limite máximo de páginas geradas por divisão."
+            )
+        ranges.append(pair)
 
     return ranges
 
@@ -77,9 +96,16 @@ def extract_full_text(source_pdf: Path) -> str:
 
 
 def split_pdf(
-    source_pdf: Path, output_dir: Path, ranges: list[tuple[int, int]]
+    source_pdf: Path,
+    output_dir: Path,
+    ranges: list[tuple[int, int]],
+    check_disk_space: Callable[[], bool] | None = None,
 ) -> list[dict[str, Any]]:
     """Split source PDF into PDF + TXT pairs with page markers."""
+    if len(ranges) > MAX_SPLIT_PARTS:
+        raise RangeValidationError(
+            f"Máximo de {MAX_SPLIT_PARTS} partes permitidas por divisão."
+        )
     if output_dir.exists():
         shutil.rmtree(output_dir, ignore_errors=True)
     output_dir.mkdir(parents=True, exist_ok=True)
@@ -87,6 +113,10 @@ def split_pdf(
     results: list[dict[str, Any]] = []
     with fitz.open(source_pdf) as src:
         for idx, (start_page, end_page) in enumerate(ranges, start=1):
+            if check_disk_space is not None and not check_disk_space():
+                raise DiskFullError(
+                    "Servidor temporariamente sem espaço em disco. Tente novamente mais tarde."
+                )
             base_name = f"parte_{idx:02d}_p{start_page}-{end_page}"
             pdf_filename = f"{base_name}.pdf"
             txt_filename = f"{base_name}.txt"

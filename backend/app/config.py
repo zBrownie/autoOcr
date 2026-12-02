@@ -13,8 +13,14 @@ class Settings:
     max_upload_mb: int = field(default_factory=lambda: int(os.getenv("MAX_UPLOAD_MB", "100")))
     min_free_disk_mb: int = field(default_factory=lambda: int(os.getenv("MIN_FREE_DISK_MB", "500")))
     max_ocr_queue: int = field(default_factory=lambda: int(os.getenv("MAX_OCR_QUEUE", "5")))
+    max_ocr_jobs_per_session: int = field(
+        default_factory=lambda: int(os.getenv("MAX_OCR_JOBS_PER_SESSION", "2"))
+    )
     max_concurrent_ocr_jobs: int = field(
         default_factory=lambda: int(os.getenv("MAX_CONCURRENT_OCR_JOBS", "1"))
+    )
+    trusted_proxies: list[str] = field(
+        default_factory=lambda: _parse_csv(os.getenv("TRUSTED_PROXIES", ""))
     )
     session_ttl_hours: int = field(default_factory=lambda: int(os.getenv("SESSION_TTL_HOURS", "24")))
     cleanup_interval_seconds: int = field(

@@ -1,6 +1,7 @@
 from pathlib import Path
 import re
 import shutil
+import time
 
 _ID_PATTERN = re.compile(r"^[A-Za-z0-9_-]{8,64}$")
 
@@ -72,11 +73,20 @@ class LocalDiskStorage:
         sdir.mkdir(parents=True, exist_ok=True)
 
     def cleanup_orphan_dirs(self, active_session_ids: set[str]) -> int:
-        if not self.sessions_root.exists():
-            return 0
         removed = 0
-        for child in self.sessions_root.iterdir():
-            if child.is_dir() and child.name not in active_session_ids:
-                shutil.rmtree(child, ignore_errors=True)
-                removed += 1
+        if self.sessions_root.exists():
+            for child in self.sessions_root.iterdir():
+                if child.is_dir() and child.name not in active_session_ids:
+                    shutil.rmtree(child, ignore_errors=True)
+                    removed += 1
+        tmp_root = self.data_dir / "_tmp_uploads"
+        if tmp_root.exists():
+            cutoff = time.time() - 3600
+            for child in tmp_root.iterdir():
+                try:
+                    if child.is_file() and child.stat().st_mtime < cutoff:
+                        child.unlink(missing_ok=True)
+                        removed += 1
+                except OSError:
+                    pass
         return removed

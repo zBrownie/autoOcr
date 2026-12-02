@@ -42,7 +42,11 @@ RUN pip install --no-cache-dir -r requirements.txt
 
 COPY VERSION /app/VERSION
 COPY backend/app ./app
-RUN mkdir -p /data
+RUN useradd --create-home --uid 10001 appuser \
+    && mkdir -p /data \
+    && chown -R appuser:appuser /app /data
+
+USER appuser
 
 EXPOSE 8000
 CMD ["sh", "-c", "uvicorn app.main:create_app --factory --host 0.0.0.0 --port ${PORT:-8000}"]
@@ -52,5 +56,5 @@ CMD ["sh", "-c", "uvicorn app.main:create_app --factory --host 0.0.0.0 --port ${
 # Serves both /api/v1/* and the compiled React SPA
 # ==========================================
 FROM backend-only AS fullstack
-COPY --from=frontend-build /frontend/dist /app/static
+COPY --chown=appuser:appuser --from=frontend-build /frontend/dist /app/static
 ENV STATIC_DIR=/app/static

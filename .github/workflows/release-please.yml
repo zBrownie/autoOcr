@@ -5,13 +5,14 @@ on:
     branches:
       - main
 
-permissions:
-  contents: write
-  pull-requests: write
+permissions: {}
 
 jobs:
   release-please:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
     outputs:
       release_created: ${{ steps.release.outputs['electron--release_created'] || steps.release.outputs.release_created }}
       tag_name: ${{ steps.release.outputs['electron--tag_name'] || steps.release.outputs.tag_name }}
@@ -28,6 +29,8 @@ jobs:
     needs: release-please
     if: ${{ needs.release-please.outputs.release_created == 'true' }}
     runs-on: windows-latest
+    permissions:
+      contents: write
     steps:
       - name: Checkout tag da release
         uses: actions/checkout@v4
@@ -52,7 +55,7 @@ jobs:
         shell: pwsh
         run: |
           python -m venv backend\.venv
-          backend\.venv\Scripts\pip.exe install --no-cache-dir -r backend\requirements.txt pyinstaller
+          backend\.venv\Scripts\pip.exe install --no-cache-dir -r backend\requirements.txt pyinstaller==6.12.0
 
       - name: Baixar Tesseract 5.4 portátil + idioma português (por)
         shell: pwsh
@@ -63,12 +66,12 @@ jobs:
           $sevenZip = (Get-Command 7z -ErrorAction SilentlyContinue)?.Source
           if (-not $sevenZip) { $sevenZip = "C:\Program Files\7-Zip\7z.exe" }
           & $sevenZip x -y "-odesktop\tesseract" $setup | Out-Null
-          $global:LASTEXITCODE = 0
-          if (-not (Test-Path "desktop\tesseract\tesseract.exe")) {
-            throw "Falha ao extrair tesseract.exe do instalador."
+          if ($LASTEXITCODE -gt 2 -or -not (Test-Path "desktop\tesseract\tesseract.exe")) {
+            throw "Falha ao extrair tesseract.exe do instalador (7z exit $LASTEXITCODE)."
           }
+          $global:LASTEXITCODE = 0
           Remove-Item -Recurse -Force 'desktop\tesseract\$PLUGINSDIR' -ErrorAction SilentlyContinue
-          Invoke-WebRequest -Uri "https://github.com/tesseract-ocr/tessdata_fast/raw/main/por.traineddata" -OutFile "desktop\tesseract\tessdata\por.traineddata"
+          Invoke-WebRequest -Uri "https://github.com/tesseract-ocr/tessdata_fast/raw/4.1.0/por.traineddata" -OutFile "desktop\tesseract\tessdata\por.traineddata"
 
       - name: Empacotar backend + frontend + Tesseract
         shell: pwsh
@@ -82,14 +85,19 @@ jobs:
         shell: pwsh
         working-directory: electron
         run: |
-          npm install
+          npm ci
           npm run dist:win
-          if (-not (Get-ChildItem "dist\AutosOCR-Setup-*.exe" -ErrorAction SilentlyContinue)) {
+          $setupFile = Get-ChildItem "dist\AutosOCR-Setup-*.exe" -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (-not $setupFile) {
             throw "Instalador NSIS não foi gerado em electron\dist\"
           }
+          $hash = (Get-FileHash -Algorithm SHA256 -Path $setupFile.FullName).Hash.ToLowerInvariant()
+          "$hash  $($setupFile.Name)" | Set-Content -Path "dist\SHA256SUMS.txt" -Encoding ASCII
 
       - name: Anexar AutosOCR-Setup.exe na GitHub Release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ needs.release-please.outputs.tag_name }}
-          files: electron/dist/AutosOCR-Setup-*.exe
+          files: |
+            electron/dist/AutosOCR-Setup-*.exe
+            electron/dist/SHA256SUMS.txt

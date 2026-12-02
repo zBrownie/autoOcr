@@ -58,6 +58,7 @@ def build_container(
         repo=repo_impl,
         max_concurrent=cfg.max_concurrent_ocr_jobs,
         max_queue=cfg.max_ocr_queue,
+        max_jobs_per_session=cfg.max_ocr_jobs_per_session,
     )
     documents = DocumentService(
         settings=cfg,
@@ -69,6 +70,7 @@ def build_container(
         repo=repo_impl,
         storage=storage_impl,
         ttl_hours=cfg.session_ttl_hours,
+        queue=queue_impl,
     )
     return AppContainer(
         settings=cfg,

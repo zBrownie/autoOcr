@@ -14,6 +14,18 @@ const GITHUB_REPO = pkg.githubRepo || "zBrownie/autoOcr";
 let mainWindow = null;
 let backendProcess = null;
 let isQuitting = false;
+let activeBackendOrigin = null;
+let lastVerifiedUpdate = null;
+
+function isTrustedSender(event) {
+  const frameUrl = event && event.senderFrame ? event.senderFrame.url : "";
+  if (!frameUrl || !activeBackendOrigin) return false;
+  try {
+    return new URL(frameUrl).origin === activeBackendOrigin;
+  } catch {
+    return false;
+  }
+}
 
 function findFreePort() {
   return new Promise((resolve, reject) => {
@@ -86,6 +98,7 @@ async function runUpdateCheck() {
   try {
     const info = await checkForUpdate(GITHUB_REPO, APP_VERSION);
     if (info.available && mainWindow && !mainWindow.isDestroyed()) {
+      lastVerifiedUpdate = info;
       mainWindow.webContents.send("updater:available", info);
     }
   } catch {
@@ -93,10 +106,14 @@ async function runUpdateCheck() {
   }
 }
 
-ipcMain.handle("updater:check-manual", async () => {
+ipcMain.handle("updater:check-manual", async (event) => {
+  if (!isTrustedSender(event)) {
+    return { status: "error", message: "Origem não autorizada." };
+  }
   try {
     const info = await checkForUpdate(GITHUB_REPO, APP_VERSION);
     if (info.available && mainWindow && !mainWindow.isDestroyed()) {
+      lastVerifiedUpdate = info;
       mainWindow.webContents.send("updater:available", info);
       return { status: "available", latestVersion: info.latestVersion };
     }
@@ -109,26 +126,49 @@ ipcMain.handle("updater:check-manual", async () => {
   }
 });
 
-ipcMain.on("updater:open-release", (_event, url) => {
-  if (typeof url === "string" && url.startsWith("https://")) {
-    shell.openExternal(url);
+ipcMain.on("updater:open-release", (event) => {
+  if (!isTrustedSender(event)) return;
+  const targetUrl =
+    (lastVerifiedUpdate && lastVerifiedUpdate.releaseUrl) ||
+    `https://github.com/${GITHUB_REPO}/releases/latest`;
+  try {
+    const parsed = new URL(targetUrl);
+    if (
+      parsed.protocol === "https:" &&
+      parsed.hostname.toLowerCase() === "github.com" &&
+      parsed.pathname.toLowerCase().startsWith(`/${GITHUB_REPO.toLowerCase()}/`)
+    ) {
+      shell.openExternal(parsed.toString());
+    }
+  } catch {
+    // Ignore invalid URL
   }
 });
 
-ipcMain.on("updater:download-and-install", async (_event, info) => {
-  if (!info || !info.downloadUrl) return;
-  const safeName = (info.assetName || `AutosOCR-Setup-${info.latestVersion}.exe`).replace(
+ipcMain.on("updater:download-and-install", async (event) => {
+  if (!isTrustedSender(event)) return;
+  const verified = lastVerifiedUpdate;
+  if (!verified || !verified.downloadUrl) return;
+
+  const safeName = (verified.assetName || `AutosOCR-Setup-${verified.latestVersion}.exe`).replace(
     /[^A-Za-z0-9._-]/g,
     "_"
   );
-  const destPath = path.join(os.tmpdir(), safeName);
+  const updateDir = fs.mkdtempSync(path.join(os.tmpdir(), "autosocr-update-"));
+  const destPath = path.join(updateDir, safeName);
 
   try {
-    await downloadFileWithProgress(info.downloadUrl, destPath, (pct) => {
-      if (mainWindow && !mainWindow.isDestroyed()) {
-        mainWindow.webContents.send("updater:progress", pct);
-      }
-    });
+    await downloadFileWithProgress(
+      verified.downloadUrl,
+      destPath,
+      (pct) => {
+        if (mainWindow && !mainWindow.isDestroyed()) {
+          mainWindow.webContents.send("updater:progress", pct);
+        }
+      },
+      5,
+      verified.expectedSha256 || null
+    );
 
     if (mainWindow && !mainWindow.isDestroyed()) {
       mainWindow.webContents.send("updater:installing");
@@ -144,6 +184,11 @@ ipcMain.on("updater:download-and-install", async (_event, info) => {
     installer.unref();
     app.quit();
   } catch (err) {
+    try {
+      fs.rmSync(updateDir, { recursive: true, force: true });
+    } catch {
+      // Ignore temp cleanup errors
+    }
     if (mainWindow && !mainWindow.isDestroyed()) {
       mainWindow.webContents.send(
         "updater:error",
@@ -168,7 +213,31 @@ async function startApp() {
       preload: path.join(__dirname, "preload.js"),
       contextIsolation: true,
       nodeIntegration: false,
+      sandbox: true,
+      webSecurity: true,
     },
+  });
+
+  mainWindow.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+  mainWindow.webContents.on("will-navigate", (event, targetUrl) => {
+    try {
+      const parsed = new URL(targetUrl);
+      if (!activeBackendOrigin || parsed.origin !== activeBackendOrigin) {
+        event.preventDefault();
+      }
+    } catch {
+      event.preventDefault();
+    }
+  });
+  mainWindow.webContents.session.setPermissionRequestHandler((webContents, permission, callback) => {
+    const currentUrl = webContents ? webContents.getURL() : "";
+    let sameOrigin = false;
+    try {
+      sameOrigin = Boolean(activeBackendOrigin && new URL(currentUrl).origin === activeBackendOrigin);
+    } catch {
+      sameOrigin = false;
+    }
+    callback(sameOrigin && permission === "notifications");
   });
 
   await mainWindow.loadFile(path.join(__dirname, "splash.html"));
@@ -185,6 +254,7 @@ async function startApp() {
 
   try {
     const port = await findFreePort();
+    activeBackendOrigin = `http://127.0.0.1:${port}`;
     backendProcess = spawn(backendExe, [], {
       cwd: path.dirname(backendExe),
       windowsHide: true,
@@ -196,6 +266,7 @@ async function startApp() {
         SESSION_TTL_HOURS: "0",
         MAX_CONCURRENT_OCR_JOBS: "2",
         MAX_OCR_QUEUE: "20",
+        MAX_OCR_JOBS_PER_SESSION: "20",
         APP_VERSION: APP_VERSION,
         APP_ENV: "electron",
       },
