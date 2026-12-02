@@ -1,9 +1,6 @@
 name: Release AutosOCR Desktop (Windows)
 
 on:
-  push:
-    tags:
-      - "v2.*"
   workflow_dispatch:
     inputs:
       tag:

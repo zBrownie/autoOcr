@@ -1,0 +1,95 @@
+name: Release Please + AutosOCR Desktop
+
+on:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  release-please:
+    runs-on: ubuntu-latest
+    outputs:
+      release_created: ${{ steps.release.outputs.release_created }}
+      tag_name: ${{ steps.release.outputs.tag_name }}
+      version: ${{ steps.release.outputs.version }}
+    steps:
+      - name: Run Release Please
+        id: release
+        uses: googleapis/release-please-action@v4
+        with:
+          config-file: release-please-config.json
+          manifest-file: .release-please-manifest.json
+
+  build-and-attach-installer:
+    needs: release-please
+    if: ${{ needs.release-please.outputs.release_created == 'true' }}
+    runs-on: windows-latest
+    steps:
+      - name: Checkout tag da release
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.release-please.outputs.tag_name }}
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Setup Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Instalar dependências do frontend
+        working-directory: frontend
+        run: npm ci
+
+      - name: Criar venv e instalar dependências do backend
+        shell: pwsh
+        run: |
+          python -m venv backend\.venv
+          backend\.venv\Scripts\pip.exe install --no-cache-dir -r backend\requirements.txt pyinstaller
+
+      - name: Baixar Tesseract 5.4 portátil + idioma português (por)
+        shell: pwsh
+        run: |
+          $setup = "$env:TEMP\tesseract-setup.exe"
+          Invoke-WebRequest -Uri "https://github.com/UB-Mannheim/tesseract/releases/download/v5.4.0.20240606/tesseract-ocr-w64-setup-5.4.0.20240606.exe" -OutFile $setup
+          New-Item -ItemType Directory -Force desktop\tesseract\tessdata | Out-Null
+          $sevenZip = (Get-Command 7z -ErrorAction SilentlyContinue)?.Source
+          if (-not $sevenZip) { $sevenZip = "C:\Program Files\7-Zip\7z.exe" }
+          & $sevenZip x -y "-odesktop\tesseract" $setup | Out-Null
+          $global:LASTEXITCODE = 0
+          if (-not (Test-Path "desktop\tesseract\tesseract.exe")) {
+            throw "Falha ao extrair tesseract.exe do instalador."
+          }
+          Remove-Item -Recurse -Force 'desktop\tesseract\$PLUGINSDIR' -ErrorAction SilentlyContinue
+          Invoke-WebRequest -Uri "https://github.com/tesseract-ocr/tessdata_fast/raw/main/por.traineddata" -OutFile "desktop\tesseract\tessdata\por.traineddata"
+
+      - name: Empacotar backend + frontend + Tesseract
+        shell: pwsh
+        run: |
+          powershell -ExecutionPolicy Bypass -File .\desktop\build_windows.ps1
+          if (-not (Test-Path "dist-desktop\AutosOCR\AutosOCR.exe")) {
+            throw "Falha ao gerar dist-desktop\AutosOCR\AutosOCR.exe"
+          }
+
+      - name: Gerar instalador Electron NSIS
+        shell: pwsh
+        working-directory: electron
+        run: |
+          npm install
+          npm run dist:win
+          if (-not (Get-ChildItem "dist\AutosOCR-Setup-*.exe" -ErrorAction SilentlyContinue)) {
+            throw "Instalador NSIS não foi gerado em electron\dist\"
+          }
+
+      - name: Anexar AutosOCR-Setup.exe na GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ needs.release-please.outputs.tag_name }}
+          files: electron/dist/AutosOCR-Setup-*.exe
