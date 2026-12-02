@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.2.0](https://github.com/zBrownie/autoOcr/compare/v2.1.0...v2.2.0) (2026-12-02)
+
+
+### Novidades
+
+* **brand:** add custom AutosOCR icon across Electron, NSIS installer, desktop exe, and web ([23e21c2](https://github.com/zBrownie/autoOcr/commit/23e21c232e7e63ab7a50b08b8c137fa631bb26e8))
+
 ## [2.1.0](https://github.com/zBrownie/autoOcr/compare/v2.0.1...v2.1.0) (2026-12-02)
 
 
