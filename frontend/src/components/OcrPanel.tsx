@@ -1,30 +1,13 @@
-import {
-  AlertTriangle,
-  CheckCircle2,
-  Download,
-  FileText,
-  Loader2,
-  Play,
-  RotateCcw,
-  ScanText,
-  Square,
-} from "lucide-react";
+import { Loader2, Play, RotateCcw, Square } from "lucide-react";
 import type { DocumentInfo } from "../types/api";
 
 interface OcrPanelProps {
   doc: DocumentInfo;
   onStartOcr: () => Promise<void>;
   onCancelOcr: () => Promise<void>;
-  onDownload: (path: string, filename: string) => Promise<void>;
 }
 
-function formatBytes(bytes: number): string {
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
-}
-
-export function OcrPanel({ doc, onStartOcr, onCancelOcr, onDownload }: OcrPanelProps) {
+export function OcrPanel({ doc, onStartOcr, onCancelOcr }: OcrPanelProps) {
   const isRunning = doc.ocr_status === "running" || doc.ocr_status === "queued";
   const isCompleted = doc.ocr_status === "completed" && doc.has_ocr_pdf;
   const needsRetry =
@@ -33,188 +16,195 @@ export function OcrPanel({ doc, onStartOcr, onCancelOcr, onDownload }: OcrPanelP
     doc.ocr_status === "cancelled";
 
   const percent =
-    doc.total_pages > 0 ? Math.min(100, Math.round((doc.processed_pages / doc.total_pages) * 100)) : 0;
-
-  const baseName = doc.filename.replace(/\.pdf$/i, "") || "processo";
+    doc.scanned_pages === 0
+      ? 100
+      : isCompleted
+        ? 100
+        : doc.total_pages > 0
+          ? Math.min(100, Math.round((doc.processed_pages / doc.total_pages) * 100))
+          : 0;
 
   return (
-    <section className="rounded-xl border border-stone-200 bg-white p-6 shadow-xs">
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div className="min-w-0">
-          <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
-            2. Diagnóstico e OCR Inteligente
+    <div className="flex flex-col gap-6">
+      {/* 4 Compact Stat Cards (numbers only, tabular-nums, weight 500) */}
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <div className="surface-card rounded-xl px-5 py-4">
+          <p className="text-xs" style={{ color: "var(--text-muted)" }}>
+            Total de páginas
           </p>
-          <h2 className="mt-1 truncate text-lg font-semibold text-slate-900" title={doc.filename}>
-            {doc.filename}
-          </h2>
-          <p className="mt-0.5 text-sm text-slate-500">
-            {formatBytes(doc.size_bytes)} · {doc.total_pages.toLocaleString("pt-BR")} páginas no total
-          </p>
-        </div>
-
-        <div className="flex flex-wrap gap-2">
-          <button
-            type="button"
-            disabled={isRunning}
-            onClick={() =>
-              onDownload(
-                `/documents/${doc.id}/download/full-pdf`,
-                `${baseName}${doc.has_ocr_pdf ? "_ocr" : ""}.pdf`
-              )
-            }
-            className="inline-flex items-center gap-1.5 rounded-lg border border-stone-300 bg-white px-3 py-2 text-xs font-semibold text-slate-700 transition hover:bg-stone-50 disabled:opacity-50"
+          <p
+            className="font-mono-num mt-2 text-[28px] leading-none font-medium"
+            style={{ color: "var(--text-primary)" }}
           >
-            <Download className="h-3.5 w-3.5" />
-            {doc.has_ocr_pdf ? "Baixar PDF com OCR" : "Baixar PDF"}
-          </button>
-          <button
-            type="button"
-            disabled={isRunning}
-            onClick={() =>
-              onDownload(`/documents/${doc.id}/download/full-txt`, `${baseName}.txt`)
-            }
-            className="inline-flex items-center gap-1.5 rounded-lg border border-stone-300 bg-white px-3 py-2 text-xs font-semibold text-slate-700 transition hover:bg-stone-50 disabled:opacity-50"
-          >
-            <FileText className="h-3.5 w-3.5" />
-            Baixar texto completo (.txt)
-          </button>
-        </div>
-      </div>
-
-      {/* Page breakdown */}
-      <div className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-3">
-        <div className="rounded-lg border border-stone-200 bg-stone-50 p-3.5">
-          <p className="text-xs text-slate-500">Total de páginas</p>
-          <p className="mt-1 text-2xl font-bold text-slate-900">
             {doc.total_pages.toLocaleString("pt-BR")}
           </p>
         </div>
-        <div className="rounded-lg border border-emerald-200 bg-emerald-50/70 p-3.5">
-          <p className="text-xs text-emerald-800">Já contêm texto (puladas no OCR)</p>
-          <p className="mt-1 text-2xl font-bold text-emerald-900">
+
+        <div className="surface-card rounded-xl px-5 py-4">
+          <p className="text-xs" style={{ color: "var(--text-muted)" }}>
+            Texto nativo
+          </p>
+          <p
+            className="font-mono-num mt-2 text-[28px] leading-none font-medium"
+            style={{ color: "var(--text-primary)" }}
+          >
             {doc.text_pages.toLocaleString("pt-BR")}
           </p>
         </div>
-        <div
-          className={`rounded-lg border p-3.5 ${
-            doc.scanned_pages > 0 && !isCompleted
-              ? "border-amber-200 bg-amber-50/80"
-              : "border-stone-200 bg-stone-50"
-          }`}
-        >
-          <p
-            className={`text-xs ${
-              doc.scanned_pages > 0 && !isCompleted ? "text-amber-900" : "text-slate-500"
-            }`}
-          >
-            Escaneadas (sem texto)
+
+        <div className="surface-card rounded-xl px-5 py-4">
+          <p className="text-xs" style={{ color: "var(--text-muted)" }}>
+            Escaneadas
           </p>
           <p
-            className={`mt-1 text-2xl font-bold ${
-              doc.scanned_pages > 0 && !isCompleted ? "text-amber-900" : "text-slate-900"
-            }`}
+            className="font-mono-num mt-2 text-[28px] leading-none font-medium"
+            style={{
+              color:
+                doc.scanned_pages > 0 && !isCompleted
+                  ? "var(--accent)"
+                  : "var(--text-primary)",
+            }}
           >
             {doc.scanned_pages.toLocaleString("pt-BR")}
           </p>
         </div>
+
+        <div className="surface-card rounded-xl px-5 py-4">
+          <p className="text-xs" style={{ color: "var(--text-muted)" }}>
+            Progresso OCR
+          </p>
+          <p
+            className="font-mono-num mt-2 text-[28px] leading-none font-medium"
+            style={{
+              color: isCompleted || doc.scanned_pages === 0 ? "var(--pos)" : "var(--text-primary)",
+            }}
+          >
+            {percent}%
+          </p>
+        </div>
       </div>
 
-      {/* OCR action / status area */}
-      <div className="mt-5 rounded-lg border border-stone-200 bg-stone-50/60 p-4">
+      {/* Telemetry / OCR Control Card */}
+      <section className="surface-card rounded-2xl p-6">
         {doc.scanned_pages === 0 ? (
-          <div className="flex items-center gap-2.5 text-sm text-emerald-800">
-            <CheckCircle2 className="h-5 w-5 shrink-0 text-emerald-600" />
-            <span>
-              Todas as páginas deste PDF já possuem texto extraível. Você já pode dividir ou baixar o
-              arquivo diretamente abaixo.
+          <div className="flex items-center justify-between gap-4">
+            <div>
+              <h2 className="text-[15px] font-medium" style={{ color: "var(--text-primary)" }}>
+                Documento integralmente pesquisável
+              </h2>
+              <p className="mt-1 text-xs" style={{ color: "var(--text-secondary)" }}>
+                Todas as {doc.total_pages.toLocaleString("pt-BR")} páginas já contêm camada de texto
+                extraível.
+              </p>
+            </div>
+            <span className="font-mono-num text-xs font-medium" style={{ color: "var(--pos)" }}>
+              100% texto
             </span>
           </div>
         ) : isCompleted ? (
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-2.5 text-sm font-medium text-emerald-800">
-              <CheckCircle2 className="h-5 w-5 shrink-0 text-emerald-600" />
-              <span>
-                OCR concluído com sucesso! Todas as {doc.total_pages.toLocaleString("pt-BR")} páginas
-                agora são pesquisáveis ({doc.ocr_pages_done.toLocaleString("pt-BR")} páginas escaneadas
-                processadas).
-              </span>
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            <div>
+              <h2 className="text-[15px] font-medium" style={{ color: "var(--text-primary)" }}>
+                OCR concluído
+              </h2>
+              <p className="font-mono-num mt-1 text-xs" style={{ color: "var(--text-secondary)" }}>
+                {doc.ocr_pages_done.toLocaleString("pt-BR")} páginas escaneadas reconhecidas ·{" "}
+                {doc.text_pages.toLocaleString("pt-BR")} preservadas
+              </p>
             </div>
+            <span className="font-mono-num text-xs font-medium" style={{ color: "var(--pos)" }}>
+              Pronto para divisão
+            </span>
           </div>
         ) : isRunning ? (
-          <div>
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2 text-sm font-medium text-slate-900">
-                <Loader2 className="h-4 w-4 animate-spin text-slate-700" />
-                {doc.ocr_status === "queued"
-                  ? "Na fila aguardando processamento..."
-                  : `Aplicando OCR... página ${doc.processed_pages.toLocaleString("pt-BR")} de ${doc.total_pages.toLocaleString("pt-BR")} (${percent}%)`}
+          <div className="flex flex-col gap-3.5">
+            <div className="flex flex-wrap items-center justify-between gap-4">
+              <div>
+                <div
+                  className="flex items-center gap-2 text-[15px] font-medium"
+                  style={{ color: "var(--text-primary)" }}
+                >
+                  <Loader2 className="h-4 w-4 animate-spin" strokeWidth={1.5} />
+                  {doc.ocr_status === "queued"
+                    ? "Na fila aguardando processamento"
+                    : "Processamento OCR em execução"}
+                </div>
+                <p
+                  className="font-mono-num mt-1 text-xs"
+                  style={{ color: "var(--text-secondary)" }}
+                >
+                  Página {doc.processed_pages.toLocaleString("pt-BR")} /{" "}
+                  {doc.total_pages.toLocaleString("pt-BR")} ·{" "}
+                  {doc.ocr_pages_done.toLocaleString("pt-BR")} escaneadas convertidas
+                </p>
               </div>
               <button
                 type="button"
                 onClick={onCancelOcr}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-stone-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-stone-100"
+                className="surface-raised inline-flex h-9 items-center gap-2 rounded-lg px-3.5 text-xs font-medium transition-colors"
+                style={{ color: "var(--text-primary)" }}
               >
-                <Square className="h-3 w-3 fill-current" />
-                Cancelar OCR
+                <Square className="h-3.5 w-3.5" strokeWidth={1.5} />
+                Cancelar
               </button>
             </div>
-            <div className="mt-3 h-2.5 w-full overflow-hidden rounded-full bg-stone-200">
+
+            <div
+              className="h-2 w-full overflow-hidden rounded"
+              style={{ backgroundColor: "var(--bg-raised)" }}
+            >
               <div
-                className="h-full rounded-full bg-slate-900 transition-all duration-300"
-                style={{ width: `${Math.max(percent, 4)}%` }}
+                className="h-full"
+                style={{
+                  width: `${Math.max(percent, 3)}%`,
+                  backgroundColor: "var(--accent)",
+                  transition: "width 240ms cubic-bezier(0.22, 1, 0.36, 1)",
+                }}
               />
             </div>
-            <p className="mt-2 text-xs text-slate-500">
-              Você pode fechar esta aba e voltar depois neste mesmo navegador — o OCR continua rodando
-              no servidor.
+
+            <p className="text-xs" style={{ color: "var(--text-muted)" }}>
+              Você pode fechar esta aba e voltar depois neste navegador; o processamento continua no
+              servidor.
             </p>
           </div>
         ) : (
           <div className="flex flex-wrap items-center justify-between gap-4">
-            <div className="flex items-start gap-2.5">
-              {needsRetry ? (
-                <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-amber-600" />
-              ) : (
-                <ScanText className="mt-0.5 h-5 w-5 shrink-0 text-slate-700" />
-              )}
-              <div className="text-sm text-slate-700">
-                {needsRetry ? (
-                  <>
-                    <p className="font-medium text-amber-900">
-                      {doc.ocr_status === "cancelled"
-                        ? "OCR cancelado."
-                        : doc.ocr_error || "O OCR foi interrompido."}
-                    </p>
-                    <p className="text-xs text-slate-500">
-                      Seu PDF original continua salvo. Clique ao lado para rodar novamente.
-                    </p>
-                  </>
-                ) : (
-                  <>
-                    <p className="font-medium text-slate-900">
-                      {doc.scanned_pages.toLocaleString("pt-BR")} páginas precisam de reconhecimento de
-                      texto (OCR em português).
-                    </p>
-                    <p className="text-xs text-slate-500">
-                      As {doc.text_pages.toLocaleString("pt-BR")} páginas que já têm texto serão
-                      preservadas sem reprocessamento.
-                    </p>
-                  </>
-                )}
-              </div>
+            <div>
+              <h2 className="text-[15px] font-medium" style={{ color: "var(--text-primary)" }}>
+                {needsRetry
+                  ? doc.ocr_status === "cancelled"
+                    ? "OCR cancelado"
+                    : "OCR interrompido"
+                  : "Reconhecimento de texto seletivo (OCR)"}
+              </h2>
+              <p className="mt-1 text-xs" style={{ color: "var(--text-secondary)" }}>
+                {needsRetry
+                  ? doc.ocr_error ||
+                    "O PDF original continua salvo nesta sessão. Você pode executar novamente."
+                  : `Processa apenas as ${doc.scanned_pages.toLocaleString("pt-BR")} páginas escaneadas em português e preserva as ${doc.text_pages.toLocaleString("pt-BR")} com texto nativo.`}
+              </p>
             </div>
 
             <button
               type="button"
               onClick={onStartOcr}
-              className="inline-flex items-center gap-2 rounded-lg bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-slate-800"
+              className="inline-flex h-9 items-center gap-2 rounded-lg px-4 text-xs font-medium transition-colors"
+              style={{
+                backgroundColor: "var(--btn-primary-bg)",
+                color: "var(--btn-primary-text)",
+              }}
             >
-              {needsRetry ? <RotateCcw className="h-4 w-4" /> : <Play className="h-4 w-4" />}
-              {needsRetry ? "Tentar OCR novamente" : "Aplicar OCR nas páginas escaneadas"}
+              {needsRetry ? (
+                <RotateCcw className="h-4 w-4" strokeWidth={1.5} />
+              ) : (
+                <Play className="h-4 w-4" strokeWidth={1.5} />
+              )}
+              {needsRetry ? "Tentar OCR novamente" : "Aplicar OCR"}
             </button>
           </div>
         )}
-      </div>
-    </section>
+      </section>
+    </div>
   );
 }

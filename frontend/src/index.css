@@ -1,7 +1,89 @@
 @import "tailwindcss";
 
+:root,
+[data-theme="dark"] {
+  --bg-deep: #0f0f10;
+  --bg-page: #141415;
+  --bg-card: #19191b;
+  --bg-raised: #232325;
+  --border-hairline: rgba(237, 237, 237, 0.08);
+  --border-strong: rgba(237, 237, 237, 0.15);
+  --text-primary: #ededed;
+  --text-secondary: #a1a1a6;
+  --text-muted: #85858b;
+  --accent: #d49a45;
+  --accent-soft: rgba(212, 154, 69, 0.14);
+  --pos: #4cc38a;
+  --neg: #e5484d;
+  --neg-soft: rgba(229, 72, 77, 0.12);
+  --btn-primary-bg: #ededed;
+  --btn-primary-bg-hover: #dcdce0;
+  --btn-primary-text: #141415;
+  --top-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  --card-shadow: none;
+}
+
+[data-theme="light"] {
+  --bg-deep: #f2f2f3;
+  --bg-page: #fafafa;
+  --bg-card: #ffffff;
+  --bg-raised: #f4f4f5;
+  --border-hairline: rgba(23, 23, 23, 0.08);
+  --border-strong: rgba(23, 23, 23, 0.15);
+  --text-primary: #171717;
+  --text-secondary: #525252;
+  --text-muted: #737373;
+  --accent: #a66a14;
+  --accent-soft: rgba(166, 106, 20, 0.1);
+  --pos: #16a34a;
+  --neg: #dc2626;
+  --neg-soft: rgba(220, 38, 38, 0.08);
+  --btn-primary-bg: #171717;
+  --btn-primary-bg-hover: #2c2c2e;
+  --btn-primary-text: #ffffff;
+  --top-highlight: none;
+  --card-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+}
+
 @layer base {
+  html,
   body {
-    font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    background-color: var(--bg-page);
+    color: var(--text-primary);
+    font-family: "IBM Plex Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    -webkit-font-smoothing: antialiased;
   }
+
+  button,
+  input {
+    transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+    transition-duration: 150ms;
+  }
+
+  button:focus-visible,
+  input:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+}
+
+.font-mono-num {
+  font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.surface-card {
+  background-color: var(--bg-card);
+  border: 1px solid var(--border-hairline);
+  box-shadow: var(--card-shadow);
+}
+
+.surface-raised {
+  background-color: var(--bg-raised);
+  border: 1px solid var(--border-hairline);
+  box-shadow: var(--top-highlight);
 }
