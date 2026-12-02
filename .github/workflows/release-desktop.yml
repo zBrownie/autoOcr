@@ -43,7 +43,8 @@ jobs:
           python-version: "3.11"
 
       - name: Instalar dependências do frontend
-        run: npm --prefix frontend ci
+        working-directory: frontend
+        run: npm ci
 
       - name: Criar venv e instalar dependências do backend
         shell: pwsh
@@ -77,11 +78,12 @@ jobs:
 
       - name: Sincronizar versão no electron/package.json e gerar instalador
         shell: pwsh
+        working-directory: electron
         run: |
-          node -e "const fs=require('fs'); const p='electron/package.json'; const j=JSON.parse(fs.readFileSync(p,'utf8')); j.version='${{ steps.ver.outputs.version }}'; fs.writeFileSync(p, JSON.stringify(j, null, 2)+'\n');"
-          npm --prefix electron install
-          npm --prefix electron run dist:win
-          if (-not (Get-ChildItem "electron\dist\AutosOCR-Setup-*.exe" -ErrorAction SilentlyContinue)) {
+          node -e "const fs=require('fs'); const p='package.json'; const j=JSON.parse(fs.readFileSync(p,'utf8')); j.version='${{ steps.ver.outputs.version }}'; fs.writeFileSync(p, JSON.stringify(j, null, 2)+'\n');"
+          npm install
+          npm run dist:win
+          if (-not (Get-ChildItem "dist\AutosOCR-Setup-*.exe" -ErrorAction SilentlyContinue)) {
             throw "Instalador NSIS não foi gerado em electron\dist\"
           }
 
