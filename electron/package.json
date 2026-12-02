@@ -1,7 +1,7 @@
 {
   "name": "autos-ocr-desktop",
   "productName": "AutosOCR",
-  "version": "2.2.0",
+  "version": "2.2.1",
   "githubRepo": "zBrownie/autoOcr",
   "repository": "https://github.com/zBrownie/autoOcr.git",
   "description": "AutosOCR Desktop — OCR e divisão de processos jurídicos 100% local",

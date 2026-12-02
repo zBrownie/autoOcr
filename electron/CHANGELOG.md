@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.2.1](https://github.com/zBrownie/autoOcr/compare/v2.2.0...v2.2.1) (2026-12-02)
+
+
+### Documentação
+
+* sync README, AGENTS.md rules, and project skills with v2.1+ features ([8903e0c](https://github.com/zBrownie/autoOcr/commit/8903e0c2268ded3986ee4c2f5afd685cbc77b931))
+
 ## [2.2.0](https://github.com/zBrownie/autoOcr/compare/v2.1.0...v2.2.0) (2026-12-02)
 
 
