@@ -13,7 +13,8 @@ services:
       - MAX_OCR_QUEUE=5
       - SESSION_TTL_HOURS=24
       - OCR_LANGUAGE=por
-      - OCR_DPI=200
+      - OCR_DPI=150
+      - OCR_CHUNK_SIZE=50
     volumes:
       - autos_ocr_data:/data
     restart: unless-stopped
