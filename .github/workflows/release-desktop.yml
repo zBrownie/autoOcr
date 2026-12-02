@@ -7,9 +7,9 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Tag da versão (ex.: v2.0.0)"
+        description: "Tag da versão (ex.: v2.0.1)"
         required: true
-        default: "v2.0.0"
+        default: "v2.0.1"
 
 permissions:
   contents: write
@@ -49,7 +49,7 @@ jobs:
         shell: pwsh
         run: |
           python -m venv backend\.venv
-          backend\.venv\Scripts\pip.exe install -r backend\requirements.txt pyinstaller
+          backend\.venv\Scripts\pip.exe install --no-cache-dir -r backend\requirements.txt pyinstaller
 
       - name: Baixar Tesseract 5.4 portátil + idioma português (por)
         shell: pwsh
@@ -57,23 +57,33 @@ jobs:
           $setup = "$env:TEMP\tesseract-setup.exe"
           Invoke-WebRequest -Uri "https://github.com/UB-Mannheim/tesseract/releases/download/v5.4.0.20240606/tesseract-ocr-w64-setup-5.4.0.20240606.exe" -OutFile $setup
           New-Item -ItemType Directory -Force desktop\tesseract\tessdata | Out-Null
-          7z x -y -odesktop\tesseract $setup | Out-Null
+          $sevenZip = (Get-Command 7z -ErrorAction SilentlyContinue)?.Source
+          if (-not $sevenZip) { $sevenZip = "C:\Program Files\7-Zip\7z.exe" }
+          & $sevenZip x -y "-odesktop\tesseract" $setup | Out-Null
+          $global:LASTEXITCODE = 0
+          if (-not (Test-Path "desktop\tesseract\tesseract.exe")) {
+            throw "Falha ao extrair tesseract.exe do instalador."
+          }
           Remove-Item -Recurse -Force 'desktop\tesseract\$PLUGINSDIR' -ErrorAction SilentlyContinue
           Invoke-WebRequest -Uri "https://github.com/tesseract-ocr/tessdata_fast/raw/main/por.traineddata" -OutFile "desktop\tesseract\tessdata\por.traineddata"
 
       - name: Empacotar backend + frontend + Tesseract
         shell: pwsh
-        run: powershell -ExecutionPolicy Bypass -File .\desktop\build_windows.ps1
+        run: |
+          powershell -ExecutionPolicy Bypass -File .\desktop\build_windows.ps1
+          if (-not (Test-Path "dist-desktop\AutosOCR\AutosOCR.exe")) {
+            throw "Falha ao gerar dist-desktop\AutosOCR\AutosOCR.exe"
+          }
 
       - name: Sincronizar versão no electron/package.json e gerar instalador
         shell: pwsh
         run: |
-          $pkgPath = "electron\package.json"
-          $pkg = Get-Content $pkgPath -Raw | ConvertFrom-Json
-          $pkg.version = "${{ steps.ver.outputs.version }}"
-          $pkg | ConvertTo-Json -Depth 20 | Set-Content $pkgPath -Encoding UTF8
+          node -e "const fs=require('fs'); const p='electron/package.json'; const j=JSON.parse(fs.readFileSync(p,'utf8')); j.version='${{ steps.ver.outputs.version }}'; fs.writeFileSync(p, JSON.stringify(j, null, 2)+'\n');"
           npm --prefix electron install
           npm --prefix electron run dist:win
+          if (-not (Get-ChildItem "electron\dist\AutosOCR-Setup-*.exe" -ErrorAction SilentlyContinue)) {
+            throw "Instalador NSIS não foi gerado em electron\dist\"
+          }
 
       - name: Gerar Changelog automático desde a última tag
         id: notes
