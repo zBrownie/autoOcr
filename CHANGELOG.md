@@ -4,6 +4,17 @@ Todas as alterações relevantes do **AutosOCR** (Web e Desktop) são registrada
 
 ---
 
+## [2.0.1] — Layout Desktop Ultrawide e Botão de Atualização
+### Novidades
+- Rodapé minimalista na barra lateral exibindo a versão atual (`v2.0.1`) e botão discreto **Verificar** no app Electron para checar atualizações manualmente.
+- Regras hierárquicas (`AGENTS.md`) e skills do projeto (`.agents/skills/`) para releases, build desktop e verificação local.
+
+### Correções
+- Barra lateral agora fica sempre ancorada à borda esquerda em monitores ultrawide (`w-full` no shell e conteúdo fluido centralizado à direita).
+- Aviso secundário do Passo 3 suavizado para não competir visualmente com a barra de progresso ativa do OCR.
+
+---
+
 ## [2.0.0] — Desktop (Electron para Windows)
 ### Novidades
 - Aplicativo desktop nativo em **Electron** com janela própria (sem tela de terminal) e instalador Windows (`AutosOCR-Setup-2.0.0.exe`).
