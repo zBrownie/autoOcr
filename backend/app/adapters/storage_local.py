@@ -34,6 +34,9 @@ class LocalDiskStorage:
     def ocr_tmp_path(self, session_id: str) -> Path:
         return self.session_dir(session_id) / "ocr.tmp.pdf"
 
+    def ocr_chunks_dir(self, session_id: str) -> Path:
+        return self.session_dir(session_id) / "ocr_chunks"
+
     def splits_dir(self, session_id: str) -> Path:
         return self.session_dir(session_id) / "splits"
 

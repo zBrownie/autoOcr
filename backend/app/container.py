@@ -51,6 +51,7 @@ def build_container(
         engine=engine_impl,
         lang=cfg.ocr_language,
         dpi=cfg.ocr_dpi,
+        chunk_size=cfg.ocr_chunk_size,
     )
     queue_impl: JobQueue = queue or InProcessOcrQueue(
         ocr_service=ocr_service,

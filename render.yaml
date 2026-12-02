@@ -28,7 +28,9 @@ services:
       - key: OCR_LANGUAGE
         value: por
       - key: OCR_DPI
-        value: "200"
+        value: "150"
+      - key: OCR_CHUNK_SIZE
+        value: "50"
       # Preencha CORS_ORIGINS apenas se hospedar o frontend separado (ex.: Vercel)
       - key: CORS_ORIGINS
         value: ""

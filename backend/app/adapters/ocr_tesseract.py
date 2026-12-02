@@ -5,7 +5,7 @@ import pytesseract
 
 
 class TesseractOcrEngine:
-    """Default local OCR adapter using Tesseract (`por`)."""
+    """Default local OCR adapter using fast LSTM-only Tesseract (`por`)."""
 
     def ocr_page(self, image_png_bytes: bytes, lang: str = "por") -> bytes:
         with Image.open(io.BytesIO(image_png_bytes)) as img:
@@ -13,5 +13,6 @@ class TesseractOcrEngine:
                 img,
                 lang=lang,
                 extension="pdf",
+                config="--oem 1 --psm 3",
             )
             return bytes(pdf_bytes)

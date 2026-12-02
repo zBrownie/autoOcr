@@ -28,7 +28,8 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     SESSION_TTL_HOURS=24 \
     OCR_ENGINE=tesseract \
     OCR_LANGUAGE=por \
-    OCR_DPI=200
+    OCR_DPI=150 \
+    OCR_CHUNK_SIZE=50
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
     tesseract-ocr \

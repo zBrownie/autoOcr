@@ -96,6 +96,39 @@ def test_ocr_force_ocr_processes_all_pages(temp_data_dir: Path) -> None:
     assert updated["ocr_pages_done"] == 4
 
 
+def test_ocr_chunked_resumes_from_completed_chunks(temp_data_dir: Path) -> None:
+    storage, repo, session, doc = _setup_doc(temp_data_dir, text_pages=0, image_pages=4)
+
+    class FailOnThirdCallEngine(FakeOcrEngine):
+        def ocr_page(self, image_png_bytes: bytes, lang: str = "por") -> bytes:
+            if self.calls == 2:
+                raise RuntimeError("Simulated crash on page 3")
+            return super().ocr_page(image_png_bytes, lang=lang)
+
+    failing_engine = FailOnThirdCallEngine()
+    service1 = OcrService(repo=repo, storage=storage, engine=failing_engine, chunk_size=2)
+    service1.process_document(session["id"], doc["id"], threading.Event())
+
+    mid = repo.get_document_for_session(session["id"], doc["id"])
+    assert mid is not None
+    assert mid["ocr_status"] == "failed"
+    assert (storage.ocr_chunks_dir(session["id"]) / "chunk_0000.pdf").exists()
+
+    # Resume with healthy engine: should skip pages 1-2 (chunk 0) and only OCR pages 3-4
+    resume_engine = FakeOcrEngine()
+    service2 = OcrService(repo=repo, storage=storage, engine=resume_engine, chunk_size=2)
+    service2.process_document(session["id"], doc["id"], threading.Event())
+
+    assert resume_engine.calls == 2
+    final = repo.get_document_for_session(session["id"], doc["id"])
+    assert final is not None
+    assert final["ocr_status"] == "completed"
+    assert final["has_ocr_pdf"] is True
+    assert not storage.ocr_chunks_dir(session["id"]).exists()
+    with fitz.open(storage.ocr_pdf_path(session["id"])) as out:
+        assert len(out) == 4
+
+
 def test_ocr_cancellation_during_processing(temp_data_dir: Path) -> None:
     storage, repo, session, doc = _setup_doc(temp_data_dir, text_pages=0, image_pages=4)
     engine = FakeOcrEngine(delay_seconds=0.15)

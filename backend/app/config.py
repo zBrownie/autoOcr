@@ -22,7 +22,8 @@ class Settings:
     )
     ocr_engine: str = field(default_factory=lambda: os.getenv("OCR_ENGINE", "tesseract"))
     ocr_language: str = field(default_factory=lambda: os.getenv("OCR_LANGUAGE", "por"))
-    ocr_dpi: int = field(default_factory=lambda: int(os.getenv("OCR_DPI", "200")))
+    ocr_dpi: int = field(default_factory=lambda: int(os.getenv("OCR_DPI", "150")))
+    ocr_chunk_size: int = field(default_factory=lambda: int(os.getenv("OCR_CHUNK_SIZE", "50")))
     cors_origins: list[str] = field(
         default_factory=lambda: _parse_csv(os.getenv("CORS_ORIGINS", ""))
     )

@@ -125,7 +125,7 @@ export default function App() {
                   className="font-mono-num mt-1 text-xs"
                   style={{ color: "var(--text-muted)" }}
                 >
-                  {formatBytes(document.size_bytes)} · Tesseract por · 200 DPI
+                  {formatBytes(document.size_bytes)} · Tesseract por · 150 DPI · Retomável em lotes
                 </p>
               </div>
 
