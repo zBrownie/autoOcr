@@ -187,7 +187,7 @@ def test_full_flow_upload_ocr_split_download_and_delete(tmp_path: Path) -> None:
         assert client.get("/api/v1/session", headers=headers).json()["document"] is None
 
 
-def test_malformed_ranges_and_replace_document(tmp_path: Path) -> None:
+def test_malformed_ranges_and_multiple_documents_in_session(tmp_path: Path) -> None:
     pdf1 = create_mixed_pdf(tmp_path / "doc1.pdf", text_pages=3, image_pages=0)
     pdf2 = create_mixed_pdf(tmp_path / "doc2.pdf", text_pages=2, image_pages=0)
     with _make_client(tmp_path) as client:
@@ -208,17 +208,24 @@ def test_malformed_ranges_and_replace_document(tmp_path: Path) -> None:
         )
         assert bad_split.status_code == 400
 
-        # Replace with doc2
+        # Upload a second PDF in the same session: both coexist
         with pdf2.open("rb") as fh:
-            doc2_id = client.post(
+            up2 = client.post(
                 "/api/v1/documents",
                 headers=headers,
                 files={"file": ("doc2.pdf", fh, "application/pdf")},
-            ).json()["document"]["id"]
+            ).json()
+            doc2_id = up2["document"]["id"]
 
         assert doc2_id != doc1_id
+        assert len(up2["documents"]) == 2
+        assert client.get(f"/api/v1/documents/{doc1_id}/status", headers=headers).status_code == 200
+        assert client.get(f"/api/v1/documents/{doc2_id}/status", headers=headers).status_code == 200
+
+        # Deleting doc1 preserves doc2
+        assert client.delete(f"/api/v1/documents/{doc1_id}", headers=headers).status_code == 200
         assert client.get(f"/api/v1/documents/{doc1_id}/status", headers=headers).status_code == 404
-        assert client.get("/api/v1/session", headers=headers).json()["document"]["id"] == doc2_id
+        assert client.get(f"/api/v1/documents/{doc2_id}/status", headers=headers).status_code == 200
 
 
 def test_disk_full_returns_503_and_rate_limit_returns_429(tmp_path: Path) -> None:

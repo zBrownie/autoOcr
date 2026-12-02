@@ -43,17 +43,17 @@ def _setup_doc(temp_data_dir: Path, text_pages: int = 2, image_pages: int = 2):
     repo = SqliteRepository(temp_data_dir / "app.db")
     repo.init()
     session = repo.create_session()
-    sdir = storage.session_dir(session["id"])
-    sdir.mkdir(parents=True, exist_ok=True)
-    create_mixed_pdf(storage.original_pdf_path(session["id"]), text_pages, image_pages)
-    doc = repo.create_or_replace_document(
+    doc = repo.create_document(
         session_id=session["id"],
         filename="autos.pdf",
-        size_bytes=storage.original_pdf_path(session["id"]).stat().st_size,
+        size_bytes=100,
         total_pages=text_pages + image_pages,
         text_pages=text_pages,
         scanned_pages=image_pages,
     )
+    ddir = storage.doc_dir(session["id"], doc["id"])
+    ddir.mkdir(parents=True, exist_ok=True)
+    create_mixed_pdf(storage.original_pdf_path(session["id"], doc["id"]), text_pages, image_pages)
     return storage, repo, session, doc
 
 
@@ -65,9 +65,9 @@ def test_ocr_skips_text_pages_and_ocrs_scanned_pages(temp_data_dir: Path) -> Non
     service.process_document(session["id"], doc["id"], threading.Event())
 
     assert engine.calls == 2
-    ocr_pdf = storage.ocr_pdf_path(session["id"])
+    ocr_pdf = storage.ocr_pdf_path(session["id"], doc["id"])
     assert ocr_pdf.exists()
-    assert not storage.ocr_tmp_path(session["id"]).exists()
+    assert not storage.ocr_tmp_path(session["id"], doc["id"]).exists()
 
     with fitz.open(ocr_pdf) as out:
         assert len(out) == 4
@@ -112,7 +112,7 @@ def test_ocr_chunked_resumes_from_completed_chunks(temp_data_dir: Path) -> None:
     mid = repo.get_document_for_session(session["id"], doc["id"])
     assert mid is not None
     assert mid["ocr_status"] == "failed"
-    assert (storage.ocr_chunks_dir(session["id"]) / "chunk_0000.pdf").exists()
+    assert (storage.ocr_chunks_dir(session["id"], doc["id"]) / "chunk_0000.pdf").exists()
 
     # Resume with healthy engine: should skip pages 1-2 (chunk 0) and only OCR pages 3-4
     resume_engine = FakeOcrEngine()
@@ -124,8 +124,8 @@ def test_ocr_chunked_resumes_from_completed_chunks(temp_data_dir: Path) -> None:
     assert final is not None
     assert final["ocr_status"] == "completed"
     assert final["has_ocr_pdf"] is True
-    assert not storage.ocr_chunks_dir(session["id"]).exists()
-    with fitz.open(storage.ocr_pdf_path(session["id"])) as out:
+    assert not storage.ocr_chunks_dir(session["id"], doc["id"]).exists()
+    with fitz.open(storage.ocr_pdf_path(session["id"], doc["id"])) as out:
         assert len(out) == 4
 
 
@@ -143,12 +143,38 @@ def test_ocr_page_range_only_processes_selected_pages(temp_data_dir: Path) -> No
     )
 
     assert engine.calls == 2
-    with fitz.open(storage.ocr_pdf_path(session["id"])) as out:
+    with fitz.open(storage.ocr_pdf_path(session["id"], doc["id"])) as out:
         assert len(out) == 4
         assert len(out[0].get_text("text").strip()) == 0
         assert len(out[1].get_text("text").strip()) == 0
         assert "Texto reconhecido via OCR" in out[2].get_text("text")
         assert "Texto reconhecido via OCR" in out[3].get_text("text")
+
+
+def test_ocr_parallel_two_documents_simultaneously(temp_data_dir: Path) -> None:
+    storage, repo, session, d1 = _setup_doc(temp_data_dir, text_pages=0, image_pages=2)
+    d2 = repo.create_document(session["id"], "autos2.pdf", 100, 2, 0, 2)
+    storage.doc_dir(session["id"], d2["id"]).mkdir(parents=True, exist_ok=True)
+    create_mixed_pdf(storage.original_pdf_path(session["id"], d2["id"]), 0, 2)
+
+    engine = FakeOcrEngine(delay_seconds=0.05)
+    service = OcrService(repo=repo, storage=storage, engine=engine)
+    queue = InProcessOcrQueue(ocr_service=service, repo=repo, max_concurrent=2, max_queue=10)
+    try:
+        queue.enqueue(session["id"], d1["id"])
+        queue.enqueue(session["id"], d2["id"])
+        deadline = time.time() + 10
+        while (queue.is_active(d1["id"]) or queue.is_active(d2["id"])) and time.time() < deadline:
+            time.sleep(0.05)
+
+        u1 = repo.get_document_for_session(session["id"], d1["id"])
+        u2 = repo.get_document_for_session(session["id"], d2["id"])
+        assert u1 is not None and u1["ocr_status"] == "completed"
+        assert u2 is not None and u2["ocr_status"] == "completed"
+        assert storage.ocr_pdf_path(session["id"], d1["id"]).exists()
+        assert storage.ocr_pdf_path(session["id"], d2["id"]).exists()
+    finally:
+        queue.shutdown()
 
 
 def test_ocr_cancellation_during_processing(temp_data_dir: Path) -> None:
@@ -168,8 +194,8 @@ def test_ocr_cancellation_during_processing(temp_data_dir: Path) -> None:
         updated = repo.get_document_for_session(session["id"], doc["id"])
         assert updated is not None
         assert updated["ocr_status"] == "cancelled"
-        assert not storage.ocr_pdf_path(session["id"]).exists()
-        assert not storage.ocr_tmp_path(session["id"]).exists()
+        assert not storage.ocr_pdf_path(session["id"], doc["id"]).exists()
+        assert not storage.ocr_tmp_path(session["id"], doc["id"]).exists()
     finally:
         queue.shutdown()
 
@@ -177,9 +203,9 @@ def test_ocr_cancellation_during_processing(temp_data_dir: Path) -> None:
 def test_ocr_queue_full_raises(temp_data_dir: Path) -> None:
     storage, repo, s1, d1 = _setup_doc(temp_data_dir, text_pages=0, image_pages=3)
     s2 = repo.create_session()
-    storage.session_dir(s2["id"]).mkdir(parents=True, exist_ok=True)
-    create_mixed_pdf(storage.original_pdf_path(s2["id"]), 0, 2)
-    d2 = repo.create_or_replace_document(s2["id"], "b.pdf", 100, 2, 0, 2)
+    d2 = repo.create_document(s2["id"], "b.pdf", 100, 2, 0, 2)
+    storage.doc_dir(s2["id"], d2["id"]).mkdir(parents=True, exist_ok=True)
+    create_mixed_pdf(storage.original_pdf_path(s2["id"], d2["id"]), 0, 2)
 
     engine = FakeOcrEngine(delay_seconds=0.2)
     service = OcrService(repo=repo, storage=storage, engine=engine)
@@ -203,9 +229,9 @@ def test_ocr_handles_delete_during_processing_cleanly(temp_data_dir: Path) -> No
         time.sleep(0.08)
         queue.cancel(doc["id"], wait=True)
         repo.delete_document(session["id"], doc["id"])
-        storage.delete_session_files(session["id"])
+        storage.delete_document_files(session["id"], doc["id"])
 
-        assert not storage.session_dir(session["id"]).exists()
+        assert not storage.doc_dir(session["id"], doc["id"]).exists()
         assert repo.get_document_for_session(session["id"], doc["id"]) is None
     finally:
         queue.shutdown()

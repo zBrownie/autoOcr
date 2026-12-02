@@ -4,9 +4,10 @@ import { useRef, useState } from "react";
 interface UploadZoneProps {
   uploading: boolean;
   uploadProgress: number;
+  uploadLabel?: string | null;
   hasActiveDoc: boolean;
   isOfflineDesktop?: boolean;
-  onUpload: (file: File) => Promise<void>;
+  onUpload: (files: File[]) => Promise<void>;
 }
 
 const MAX_MB = 100;
@@ -14,6 +15,7 @@ const MAX_MB = 100;
 export function UploadZone({
   uploading,
   uploadProgress,
+  uploadLabel,
   hasActiveDoc,
   isOfflineDesktop = false,
   onUpload,
@@ -22,18 +24,24 @@ export function UploadZone({
   const [dragging, setDragging] = useState(false);
   const [localError, setLocalError] = useState<string | null>(null);
 
-  const handleFile = async (file: File | undefined) => {
-    if (!file) return;
+  const handleFiles = async (fileList: FileList | null | undefined) => {
+    if (!fileList || fileList.length === 0) return;
     setLocalError(null);
-    if (!file.name.toLowerCase().endsWith(".pdf") && file.type !== "application/pdf") {
-      setLocalError("Selecione um arquivo no formato PDF");
-      return;
+    const valid: File[] = [];
+    for (const file of Array.from(fileList)) {
+      if (!file.name.toLowerCase().endsWith(".pdf") && file.type !== "application/pdf") {
+        setLocalError(`Arquivo inválido: "${file.name}". Selecione apenas arquivos PDF`);
+        return;
+      }
+      if (file.size > MAX_MB * 1024 * 1024) {
+        setLocalError(`"${file.name}" excede o limite de ${MAX_MB} MB`);
+        return;
+      }
+      valid.push(file);
     }
-    if (file.size > MAX_MB * 1024 * 1024) {
-      setLocalError(`O arquivo excede o limite de ${MAX_MB} MB`);
-      return;
+    if (valid.length > 0) {
+      await onUpload(valid);
     }
-    await onUpload(file);
   };
 
   return (
@@ -77,12 +85,12 @@ export function UploadZone({
             className="text-xl font-medium tracking-tight"
             style={{ color: "var(--text-primary)" }}
           >
-            {hasActiveDoc ? "Enviar novo processo em PDF" : "Envie o arquivo PDF do processo"}
+            {hasActiveDoc ? "Adicionar novos processos em PDF" : "Envie os arquivos PDF dos processos"}
           </h1>
           <p className="mt-1 text-sm" style={{ color: "var(--text-secondary)" }}>
             {hasActiveDoc
-              ? "O processo anterior e suas partes divididas são apagados automaticamente ao carregar um novo arquivo."
-              : "Sem cadastro e sem login. Somente este navegador terá acesso ao documento."}
+              ? "Os processos anteriores continuam salvos na barra lateral e podem rodar leitura em paralelo."
+              : "Você pode selecionar um ou vários PDFs de uma vez. Sem cadastro e sem login."}
           </p>
         </div>
 
@@ -95,7 +103,7 @@ export function UploadZone({
           onDrop={(e) => {
             e.preventDefault();
             setDragging(false);
-            void handleFile(e.dataTransfer.files?.[0]);
+            void handleFiles(e.dataTransfer.files);
           }}
           onClick={() => !uploading && inputRef.current?.click()}
           className="flex cursor-pointer flex-col items-center justify-center rounded-xl px-6 py-12 text-center transition-colors"
@@ -109,10 +117,11 @@ export function UploadZone({
           <input
             ref={inputRef}
             type="file"
+            multiple
             accept="application/pdf,.pdf"
             className="hidden"
             onChange={(e) => {
-              void handleFile(e.target.files?.[0]);
+              void handleFiles(e.target.files);
               e.target.value = "";
             }}
           />
@@ -124,8 +133,8 @@ export function UploadZone({
           </div>
           <p className="text-sm font-medium" style={{ color: "var(--text-primary)" }}>
             {uploading
-              ? `Enviando e analisando páginas · ${uploadProgress}%`
-              : "Arraste o PDF aqui ou clique para escolher no computador"}
+              ? `${uploadLabel || "Enviando"} · ${uploadProgress}%`
+              : "Arraste um ou mais PDFs aqui ou clique para escolher no computador"}
           </p>
           <p className="font-mono-num mt-1.5 text-xs" style={{ color: "var(--text-muted)" }}>
             Formato PDF · Até {MAX_MB} MB

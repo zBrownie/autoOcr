@@ -193,6 +193,8 @@ async function startApp() {
         AUTOS_OCR_NO_BROWSER: "1",
         AUTOS_OCR_PORT: String(port),
         SESSION_TTL_HOURS: "0",
+        MAX_CONCURRENT_OCR_JOBS: "2",
+        MAX_OCR_QUEUE: "20",
         APP_VERSION: APP_VERSION,
         APP_ENV: "electron",
       },

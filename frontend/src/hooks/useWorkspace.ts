@@ -1,21 +1,33 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ApiError, apiClient } from "../services/apiClient";
 import type { DocumentInfo, OcrOptions, SplitPart, SplitPayload } from "../types/api";
 
 export function useWorkspace() {
   const [token, setToken] = useState<string | null>(null);
   const [expiresAt, setExpiresAt] = useState<string | null>(null);
-  const [document, setDocument] = useState<DocumentInfo | null>(null);
-  const [splits, setSplits] = useState<SplitPart[]>([]);
+  const [documents, setDocuments] = useState<DocumentInfo[]>([]);
+  const [activeDocId, setActiveDocId] = useState<string | null>(null);
+  const [splitsByDoc, setSplitsByDoc] = useState<Record<string, SplitPart[]>>({});
   const [loadingSession, setLoadingSession] = useState(true);
   const [uploading, setUploading] = useState(false);
   const [uploadProgress, setUploadProgress] = useState(0);
+  const [uploadLabel, setUploadLabel] = useState<string | null>(null);
   const [splitting, setSplitting] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [downloadedOnce, setDownloadedOnce] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const prevStatusRef = useRef<string | null>(null);
+  const prevStatusesRef = useRef<Record<string, string>>({});
+
+  const document = useMemo(
+    () => documents.find((d) => d.id === activeDocId) ?? null,
+    [documents, activeDocId]
+  );
+
+  const splits = useMemo(
+    () => (activeDocId ? splitsByDoc[activeDocId] ?? [] : []),
+    [activeDocId, splitsByDoc]
+  );
 
   const initSession = useCallback(async () => {
     setLoadingSession(true);
@@ -24,9 +36,16 @@ export function useWorkspace() {
       const { token: t, state } = await apiClient.ensureSession();
       setToken(t);
       setExpiresAt(state.expires_at);
-      setDocument(state.document);
-      setSplits(state.splits || []);
-      prevStatusRef.current = state.document?.ocr_status ?? null;
+      const list = state.documents ?? (state.document ? [state.document] : []);
+      setDocuments(list);
+      const initialId = state.document?.id ?? list[0]?.id ?? null;
+      setActiveDocId(initialId);
+      if (initialId) {
+        setSplitsByDoc({ [initialId]: state.splits || [] });
+      }
+      const statusMap: Record<string, string> = {};
+      for (const d of list) statusMap[d.id] = d.ocr_status;
+      prevStatusesRef.current = statusMap;
     } catch (err) {
       setError(err instanceof Error ? err.message : "Não foi possível iniciar a sessão.");
     } finally {
@@ -38,62 +57,123 @@ export function useWorkspace() {
     initSession();
   }, [initSession]);
 
-  // Notify browser when OCR finishes
+  // Notify browser when any document finishes OCR
   useEffect(() => {
-    const current = document?.ocr_status ?? null;
-    const prev = prevStatusRef.current;
-    if ((prev === "running" || prev === "queued") && current === "completed") {
-      try {
-        if (typeof window !== "undefined" && "Notification" in window && Notification.permission === "granted") {
-          new Notification("AutosOCR — Leitura concluída", {
-            body: `O processo ${document?.filename ?? ""} está pronto para dividir e baixar.`,
-          });
+    const prev = prevStatusesRef.current;
+    const next: Record<string, string> = {};
+    for (const d of documents) {
+      next[d.id] = d.ocr_status;
+      if ((prev[d.id] === "running" || prev[d.id] === "queued") && d.ocr_status === "completed") {
+        try {
+          if (
+            typeof window !== "undefined" &&
+            "Notification" in window &&
+            Notification.permission === "granted"
+          ) {
+            new Notification("AutosOCR — Leitura concluída", {
+              body: `O processo ${d.filename} está pronto para dividir e baixar.`,
+            });
+          }
+        } catch {
+          // Ignore
         }
-      } catch {
-        // Ignore notification errors
       }
     }
-    prevStatusRef.current = current;
-  }, [document?.ocr_status, document?.filename]);
+    prevStatusesRef.current = next;
+  }, [documents]);
 
-  // Poll OCR status while queued or running
+  // Poll ALL documents currently queued or running in parallel
+  const activeOcrKey = useMemo(
+    () =>
+      documents
+        .filter((d) => d.ocr_status === "queued" || d.ocr_status === "running")
+        .map((d) => d.id)
+        .sort()
+        .join(","),
+    [documents]
+  );
+
   useEffect(() => {
-    if (!token || !document) return;
-    if (document.ocr_status !== "queued" && document.ocr_status !== "running") return;
+    if (!token || !activeOcrKey) return;
+    const idsToPoll = activeOcrKey.split(",");
 
     const timer = window.setInterval(async () => {
-      try {
-        const res = await apiClient.getStatus(token, document.id);
-        setDocument(res.document);
-        setSplits(res.splits || []);
-        setExpiresAt(res.expires_at);
-      } catch (err) {
-        if (err instanceof ApiError && err.status === 404) {
-          setDocument(null);
-          setSplits([]);
-        }
-      }
+      await Promise.all(
+        idsToPoll.map(async (id) => {
+          try {
+            const res = await apiClient.getStatus(token, id);
+            if (res.document) {
+              setDocuments((prev) =>
+                prev.map((d) => (d.id === id ? res.document! : d))
+              );
+              setSplitsByDoc((prev) => ({ ...prev, [id]: res.splits || [] }));
+              setExpiresAt(res.expires_at);
+            }
+          } catch (err) {
+            if (err instanceof ApiError && err.status === 404) {
+              setDocuments((prev) => prev.filter((d) => d.id !== id));
+            }
+          }
+        })
+      );
     }, 2500);
 
     return () => window.clearInterval(timer);
-  }, [token, document?.id, document?.ocr_status]);
+  }, [token, activeOcrKey]);
 
-  const handleUpload = useCallback(
-    async (file: File) => {
+  const handleSelectDoc = useCallback(
+    async (docId: string) => {
+      setActiveDocId(docId);
+      setDownloadedOnce(false);
       if (!token) return;
+      try {
+        const res = await apiClient.getStatus(token, docId);
+        if (res.document) {
+          setDocuments((prev) => prev.map((d) => (d.id === docId ? res.document! : d)));
+          setSplitsByDoc((prev) => ({ ...prev, [docId]: res.splits || [] }));
+        }
+      } catch {
+        // Keep cached version
+      }
+    },
+    [token]
+  );
+
+  const handleUploadFiles = useCallback(
+    async (files: File[]) => {
+      if (!token || files.length === 0) return;
       setError(null);
       setUploading(true);
-      setUploadProgress(0);
       setDownloadedOnce(false);
       try {
-        const res = await apiClient.uploadDocument(token, file, setUploadProgress);
-        setDocument(res.document);
-        setSplits(res.splits || []);
-        setExpiresAt(res.expires_at);
+        let lastDocId: string | null = null;
+        for (let i = 0; i < files.length; i++) {
+          const file = files[i];
+          setUploadProgress(0);
+          setUploadLabel(
+            files.length > 1
+              ? `Enviando ${i + 1} de ${files.length}: ${file.name}`
+              : `Enviando ${file.name}`
+          );
+          const res = await apiClient.uploadDocument(token, file, setUploadProgress);
+          const nextList =
+            res.documents ??
+            (res.document ? [res.document] : []);
+          setDocuments(nextList);
+          if (res.document) {
+            lastDocId = res.document.id;
+            setSplitsByDoc((prev) => ({ ...prev, [res.document!.id]: [] }));
+          }
+          setExpiresAt(res.expires_at);
+        }
+        if (lastDocId) {
+          setActiveDocId(lastDocId);
+        }
       } catch (err) {
         setError(err instanceof Error ? err.message : "Erro ao enviar o PDF.");
       } finally {
         setUploading(false);
+        setUploadLabel(null);
       }
     },
     [token]
@@ -105,7 +185,9 @@ export function useWorkspace() {
       setError(null);
       try {
         const res = await apiClient.startOcr(token, document.id, options);
-        setDocument(res.document);
+        setDocuments((prev) =>
+          prev.map((d) => (d.id === document.id ? res.document : d))
+        );
         setExpiresAt(res.expires_at);
       } catch (err) {
         setError(err instanceof Error ? err.message : "Erro ao iniciar a leitura de texto.");
@@ -119,7 +201,9 @@ export function useWorkspace() {
     setError(null);
     try {
       const res = await apiClient.cancelOcr(token, document.id);
-      setDocument(res.document);
+      setDocuments((prev) =>
+        prev.map((d) => (d.id === document.id ? res.document : d))
+      );
     } catch (err) {
       setError(err instanceof Error ? err.message : "Erro ao cancelar a leitura.");
     }
@@ -132,7 +216,7 @@ export function useWorkspace() {
       setSplitting(true);
       try {
         const res = await apiClient.splitDocument(token, document.id, payload);
-        setSplits(res.splits);
+        setSplitsByDoc((prev) => ({ ...prev, [document.id]: res.splits }));
         setExpiresAt(res.expires_at);
       } catch (err) {
         setError(err instanceof Error ? err.message : "Erro ao dividir o PDF.");
@@ -161,10 +245,19 @@ export function useWorkspace() {
     if (!token || !document) return;
     setError(null);
     setDeleting(true);
+    const deletingId = document.id;
     try {
-      await apiClient.deleteDocument(token, document.id);
-      setDocument(null);
-      setSplits([]);
+      await apiClient.deleteDocument(token, deletingId);
+      setDocuments((prev) => {
+        const remaining = prev.filter((d) => d.id !== deletingId);
+        setActiveDocId(remaining[0]?.id ?? null);
+        return remaining;
+      });
+      setSplitsByDoc((prev) => {
+        const next = { ...prev };
+        delete next[deletingId];
+        return next;
+      });
       setDownloadedOnce(false);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Erro ao excluir o processo.");
@@ -176,17 +269,21 @@ export function useWorkspace() {
   return {
     expiresAt,
     document,
+    documents,
+    activeDocId,
     splits,
     loadingSession,
     uploading,
     uploadProgress,
+    uploadLabel,
     splitting,
     deleting,
     downloadedOnce,
     error,
     clearError: () => setError(null),
     dismissDownloadReminder: () => setDownloadedOnce(false),
-    handleUpload,
+    handleSelectDoc,
+    handleUploadFiles,
     handleStartOcr,
     handleCancelOcr,
     handleSplit,

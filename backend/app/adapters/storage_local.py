@@ -6,7 +6,7 @@ _ID_PATTERN = re.compile(r"^[A-Za-z0-9_-]{8,64}$")
 
 
 class LocalDiskStorage:
-    """Local filesystem adapter (Render Persistent Disk or local dev)."""
+    """Local filesystem adapter storing files per session and per document."""
 
     def __init__(self, data_dir: Path) -> None:
         self.data_dir = Path(data_dir).resolve()
@@ -15,7 +15,7 @@ class LocalDiskStorage:
 
     def validate_id(self, value: str) -> str:
         if not value or not _ID_PATTERN.match(value):
-            raise ValueError("Identificador de sessão inválido.")
+            raise ValueError("Identificador inválido.")
         return value
 
     def session_dir(self, session_id: str) -> Path:
@@ -25,20 +25,29 @@ class LocalDiskStorage:
             raise ValueError("Caminho de sessão inválido.")
         return path
 
-    def original_pdf_path(self, session_id: str) -> Path:
-        return self.session_dir(session_id) / "original.pdf"
+    def doc_dir(self, session_id: str, doc_id: str) -> Path:
+        sdir = self.session_dir(session_id)
+        safe_doc = self.validate_id(doc_id)
+        docs_root = (sdir / "docs").resolve()
+        path = (docs_root / safe_doc).resolve()
+        if path.parent != docs_root:
+            raise ValueError("Caminho de documento inválido.")
+        return path
 
-    def ocr_pdf_path(self, session_id: str) -> Path:
-        return self.session_dir(session_id) / "ocr.pdf"
+    def original_pdf_path(self, session_id: str, doc_id: str) -> Path:
+        return self.doc_dir(session_id, doc_id) / "original.pdf"
 
-    def ocr_tmp_path(self, session_id: str) -> Path:
-        return self.session_dir(session_id) / "ocr.tmp.pdf"
+    def ocr_pdf_path(self, session_id: str, doc_id: str) -> Path:
+        return self.doc_dir(session_id, doc_id) / "ocr.pdf"
 
-    def ocr_chunks_dir(self, session_id: str) -> Path:
-        return self.session_dir(session_id) / "ocr_chunks"
+    def ocr_tmp_path(self, session_id: str, doc_id: str) -> Path:
+        return self.doc_dir(session_id, doc_id) / "ocr.tmp.pdf"
 
-    def splits_dir(self, session_id: str) -> Path:
-        return self.session_dir(session_id) / "splits"
+    def ocr_chunks_dir(self, session_id: str, doc_id: str) -> Path:
+        return self.doc_dir(session_id, doc_id) / "ocr_chunks"
+
+    def splits_dir(self, session_id: str, doc_id: str) -> Path:
+        return self.doc_dir(session_id, doc_id) / "splits"
 
     def has_enough_disk_space(self, min_free_mb: int) -> bool:
         self.data_dir.mkdir(parents=True, exist_ok=True)
@@ -46,13 +55,18 @@ class LocalDiskStorage:
         free_mb = usage.free / (1024 * 1024)
         return free_mb >= min_free_mb
 
+    def delete_document_files(self, session_id: str, doc_id: str) -> None:
+        ddir = self.doc_dir(session_id, doc_id)
+        if ddir.exists():
+            shutil.rmtree(ddir, ignore_errors=True)
+
     def delete_session_files(self, session_id: str) -> None:
         sdir = self.session_dir(session_id)
         if sdir.exists():
             shutil.rmtree(sdir, ignore_errors=True)
 
-    def clear_splits_dir(self, session_id: str) -> None:
-        sdir = self.splits_dir(session_id)
+    def clear_splits_dir(self, session_id: str, doc_id: str) -> None:
+        sdir = self.splits_dir(session_id, doc_id)
         if sdir.exists():
             shutil.rmtree(sdir, ignore_errors=True)
         sdir.mkdir(parents=True, exist_ok=True)

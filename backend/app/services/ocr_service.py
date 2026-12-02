@@ -39,11 +39,11 @@ class OcrService:
         start_page: int | None = None,
         end_page: int | None = None,
     ) -> None:
-        original_pdf = self.storage.original_pdf_path(session_id)
-        tmp_pdf = self.storage.ocr_tmp_path(session_id)
-        final_pdf = self.storage.ocr_pdf_path(session_id)
-        chunks_dir = self.storage.ocr_chunks_dir(session_id)
-        sdir = self.storage.session_dir(session_id)
+        original_pdf = self.storage.original_pdf_path(session_id, doc_id)
+        tmp_pdf = self.storage.ocr_tmp_path(session_id, doc_id)
+        final_pdf = self.storage.ocr_pdf_path(session_id, doc_id)
+        chunks_dir = self.storage.ocr_chunks_dir(session_id, doc_id)
+        ddir = self.storage.doc_dir(session_id, doc_id)
 
         if not original_pdf.exists():
             self.repo.update_ocr_state(
@@ -91,8 +91,8 @@ class OcrService:
                 chunk_tmp = chunks_dir / f"chunk_{chunk_idx:04d}.tmp.pdf"
                 chunk_paths.append(chunk_path)
 
-                if cancel_event.is_set() or not sdir.exists() or self.repo.get_document_for_session(session_id, doc_id) is None:
-                    self._abort_cleanup(doc_id, tmp_pdf, chunks_dir, sdir.exists(), clear_chunks=True)
+                if cancel_event.is_set() or not ddir.exists() or self.repo.get_document_for_session(session_id, doc_id) is None:
+                    self._abort_cleanup(doc_id, tmp_pdf, chunks_dir, ddir.exists(), clear_chunks=True)
                     return
 
                 # Resume: skip already-completed chunk on disk
@@ -110,12 +110,12 @@ class OcrService:
                     for idx in range(chunk_start, chunk_end):
                         if (
                             cancel_event.is_set()
-                            or not sdir.exists()
+                            or not ddir.exists()
                             or self.repo.get_document_for_session(session_id, doc_id) is None
                         ):
                             chunk_tmp.unlink(missing_ok=True)
                             self._abort_cleanup(
-                                doc_id, tmp_pdf, chunks_dir, sdir.exists(), clear_chunks=True
+                                doc_id, tmp_pdf, chunks_dir, ddir.exists(), clear_chunks=True
                             )
                             return
 
@@ -135,10 +135,10 @@ class OcrService:
                             ocr_page_pdf_bytes = self.engine.ocr_page(png_bytes, lang=self.lang)
                             del png_bytes
 
-                            if cancel_event.is_set() or not sdir.exists():
+                            if cancel_event.is_set() or not ddir.exists():
                                 chunk_tmp.unlink(missing_ok=True)
                                 self._abort_cleanup(
-                                    doc_id, tmp_pdf, chunks_dir, sdir.exists(), clear_chunks=True
+                                    doc_id, tmp_pdf, chunks_dir, ddir.exists(), clear_chunks=True
                                 )
                                 return
 
@@ -164,8 +164,8 @@ class OcrService:
             src_doc.close()
             src_doc = None
 
-            if cancel_event.is_set() or not sdir.exists():
-                self._abort_cleanup(doc_id, tmp_pdf, chunks_dir, sdir.exists(), clear_chunks=True)
+            if cancel_event.is_set() or not ddir.exists():
+                self._abort_cleanup(doc_id, tmp_pdf, chunks_dir, ddir.exists(), clear_chunks=True)
                 return
 
             # Merge completed chunks into final searchable PDF
@@ -178,8 +178,8 @@ class OcrService:
             finally:
                 merged.close()
 
-            if cancel_event.is_set() or not sdir.exists():
-                self._abort_cleanup(doc_id, tmp_pdf, chunks_dir, sdir.exists(), clear_chunks=True)
+            if cancel_event.is_set() or not ddir.exists():
+                self._abort_cleanup(doc_id, tmp_pdf, chunks_dir, ddir.exists(), clear_chunks=True)
                 return
 
             os.replace(tmp_pdf, final_pdf)
@@ -195,7 +195,7 @@ class OcrService:
             self.repo.touch_session(session_id)
         except Exception as exc:
             tmp_pdf.unlink(missing_ok=True)
-            if sdir.exists():
+            if ddir.exists():
                 # Keep completed chunks on disk so clicking "Tentar novamente" resumes where it left off
                 self.repo.update_ocr_state(
                     doc_id,

@@ -43,7 +43,7 @@ class SqliteRepository:
 
                 CREATE TABLE IF NOT EXISTS documents (
                     id TEXT PRIMARY KEY,
-                    session_id TEXT NOT NULL UNIQUE,
+                    session_id TEXT NOT NULL,
                     filename TEXT NOT NULL,
                     size_bytes INTEGER NOT NULL,
                     total_pages INTEGER NOT NULL,
@@ -59,6 +59,8 @@ class SqliteRepository:
                     updated_at TEXT NOT NULL,
                     FOREIGN KEY (session_id) REFERENCES sessions(id) ON DELETE CASCADE
                 );
+
+                CREATE INDEX IF NOT EXISTS idx_documents_session_id ON documents(session_id);
 
                 CREATE TABLE IF NOT EXISTS splits (
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -78,6 +80,45 @@ class SqliteRepository:
             cols = {r["name"] for r in conn.execute("PRAGMA table_info(documents)").fetchall()}
             if "ocr_started_at" not in cols:
                 conn.execute("ALTER TABLE documents ADD COLUMN ocr_started_at TEXT")
+
+            # Migrate legacy single-doc-per-session UNIQUE constraint on documents.session_id
+            table_sql_row = conn.execute(
+                "SELECT sql FROM sqlite_master WHERE type='table' AND name='documents'"
+            ).fetchone()
+            if table_sql_row and "session_id TEXT NOT NULL UNIQUE" in (table_sql_row["sql"] or ""):
+                conn.execute("PRAGMA foreign_keys = OFF;")
+                conn.executescript(
+                    """
+                    CREATE TABLE documents_new (
+                        id TEXT PRIMARY KEY,
+                        session_id TEXT NOT NULL,
+                        filename TEXT NOT NULL,
+                        size_bytes INTEGER NOT NULL,
+                        total_pages INTEGER NOT NULL,
+                        text_pages INTEGER NOT NULL,
+                        scanned_pages INTEGER NOT NULL,
+                        ocr_status TEXT NOT NULL DEFAULT 'idle',
+                        processed_pages INTEGER NOT NULL DEFAULT 0,
+                        ocr_pages_done INTEGER NOT NULL DEFAULT 0,
+                        ocr_error TEXT,
+                        has_ocr_pdf INTEGER NOT NULL DEFAULT 0,
+                        ocr_started_at TEXT,
+                        created_at TEXT NOT NULL,
+                        updated_at TEXT NOT NULL,
+                        FOREIGN KEY (session_id) REFERENCES sessions(id) ON DELETE CASCADE
+                    );
+                    INSERT INTO documents_new SELECT
+                        id, session_id, filename, size_bytes, total_pages,
+                        text_pages, scanned_pages, ocr_status, processed_pages,
+                        ocr_pages_done, ocr_error, has_ocr_pdf, ocr_started_at,
+                        created_at, updated_at
+                    FROM documents;
+                    DROP TABLE documents;
+                    ALTER TABLE documents_new RENAME TO documents;
+                    CREATE INDEX IF NOT EXISTS idx_documents_session_id ON documents(session_id);
+                    """
+                )
+                conn.execute("PRAGMA foreign_keys = ON;")
             conn.commit()
 
     def _session_dict(self, row: sqlite3.Row, raw_token: str | None = None) -> dict[str, Any]:
@@ -167,7 +208,7 @@ class SqliteRepository:
             row = conn.execute("SELECT * FROM sessions WHERE id = ?", (session_id,)).fetchone()
         return self._session_dict(row) if row is not None else None
 
-    def create_or_replace_document(
+    def create_document(
         self,
         session_id: str,
         filename: str,
@@ -175,11 +216,11 @@ class SqliteRepository:
         total_pages: int,
         text_pages: int,
         scanned_pages: int,
+        doc_id: str | None = None,
     ) -> dict[str, Any]:
-        doc_id = uuid.uuid4().hex
+        doc_id = doc_id or uuid.uuid4().hex
         now = _utc_now().isoformat()
         with self._connect() as conn:
-            conn.execute("DELETE FROM documents WHERE session_id = ?", (session_id,))
             conn.execute(
                 """
                 INSERT INTO documents (
@@ -208,13 +249,21 @@ class SqliteRepository:
             row = conn.execute("SELECT * FROM documents WHERE id = ?", (doc_id,)).fetchone()
         return self._doc_dict(row)
 
+    def list_documents_for_session(self, session_id: str) -> list[dict[str, Any]]:
+        with self._connect() as conn:
+            rows = conn.execute(
+                "SELECT * FROM documents WHERE session_id = ? ORDER BY created_at DESC",
+                (session_id,),
+            ).fetchall()
+        return [self._doc_dict(r) for r in rows]
+
     def get_document_for_session(
         self, session_id: str, doc_id: str | None = None
     ) -> dict[str, Any] | None:
         with self._connect() as conn:
             if doc_id is None:
                 row = conn.execute(
-                    "SELECT * FROM documents WHERE session_id = ?",
+                    "SELECT * FROM documents WHERE session_id = ? ORDER BY created_at DESC LIMIT 1",
                     (session_id,),
                 ).fetchone()
             else:

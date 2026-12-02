@@ -52,16 +52,19 @@ def build_v1_router(container: AppContainer) -> APIRouter:
             "token": session["token"],
             "expires_at": session["expires_at"],
             "document": None,
+            "documents": [],
             "splits": [],
         }
 
     @router.get("/session")
     def get_session(session: dict[str, Any] = Depends(require_session)) -> dict[str, Any]:
-        doc = container.repo.get_document_for_session(session["id"])
+        docs = container.repo.list_documents_for_session(session["id"])
+        doc = docs[0] if docs else None
         splits = container.repo.get_splits(doc["id"]) if doc else []
         return {
             "expires_at": session["expires_at"],
             "document": doc,
+            "documents": docs,
             "splits": splits,
         }
 
@@ -108,9 +111,11 @@ def build_v1_router(container: AppContainer) -> APIRouter:
             updated_session = container.repo.get_session_by_token(
                 request.headers.get("X-Session-Token", "")
             )
+            docs = container.repo.list_documents_for_session(session["id"])
             return {
                 "expires_at": updated_session["expires_at"] if updated_session else session["expires_at"],
                 "document": doc,
+                "documents": docs,
                 "splits": [],
             }
         except HTTPException:

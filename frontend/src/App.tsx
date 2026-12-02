@@ -19,17 +19,20 @@ export default function App() {
   const {
     expiresAt,
     document,
+    documents,
     splits,
     loadingSession,
     uploading,
     uploadProgress,
+    uploadLabel,
     splitting,
     deleting,
     downloadedOnce,
     error,
     clearError,
     dismissDownloadReminder,
-    handleUpload,
+    handleSelectDoc,
+    handleUploadFiles,
     handleStartOcr,
     handleCancelOcr,
     handleSplit,
@@ -56,10 +59,12 @@ export default function App() {
     >
       <Sidebar
         doc={document}
+        documents={documents}
         expiresAt={expiresAt}
         activeView={activeView}
         theme={theme}
         deleting={deleting}
+        onSelectDoc={handleSelectDoc}
         onSelectView={setActiveView}
         onToggleTheme={toggleTheme}
         onDownload={handleDownload}
@@ -146,10 +151,11 @@ export default function App() {
           <UploadZone
             uploading={uploading}
             uploadProgress={uploadProgress}
-            hasActiveDoc={Boolean(document)}
+            uploadLabel={uploadLabel}
+            hasActiveDoc={documents.length > 0}
             isOfflineDesktop={!expiresAt}
-            onUpload={async (file) => {
-              await handleUpload(file);
+            onUpload={async (files) => {
+              await handleUploadFiles(files);
               setActiveView("workspace");
             }}
           />

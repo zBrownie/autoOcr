@@ -45,6 +45,7 @@ export interface SessionState {
   token?: string;
   expires_at: string | null;
   document: DocumentInfo | null;
+  documents?: DocumentInfo[];
   splits: SplitPart[];
 }
 

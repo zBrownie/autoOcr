@@ -26,10 +26,12 @@ declare global {
 
 interface SidebarProps {
   doc: DocumentInfo | null;
+  documents: DocumentInfo[];
   expiresAt: string | null;
   activeView: "workspace" | "upload";
   theme: Theme;
   deleting: boolean;
+  onSelectDoc: (docId: string) => void;
   onSelectView: (view: "workspace" | "upload") => void;
   onToggleTheme: () => void;
   onDownload: (path: string, filename: string) => Promise<void>;
@@ -62,10 +64,12 @@ function statusDot(doc: DocumentInfo | null): { color: string; label: string } {
 
 export function Sidebar({
   doc,
+  documents,
   expiresAt,
   activeView,
   theme,
   deleting,
+  onSelectDoc,
   onSelectView,
   onToggleTheme,
   onDownload,
@@ -146,30 +150,13 @@ export function Sidebar({
           </span>
         </div>
 
-        {/* Navigation */}
-        <p className="mt-6 mb-2 text-xs" style={{ color: "var(--text-muted)" }}>
-          Fluxo do processo
-        </p>
+        {/* Navigation & Loaded Documents List */}
+        <div className="mt-6 mb-2 flex items-center justify-between">
+          <p className="text-xs" style={{ color: "var(--text-muted)" }}>
+            {documents.length > 0 ? `Processos (${documents.length})` : "Fluxo do processo"}
+          </p>
+        </div>
         <div className="flex flex-col gap-1">
-          {doc && (
-            <button
-              type="button"
-              onClick={() => onSelectView("workspace")}
-              className="flex h-9 w-full items-center gap-2.5 rounded-lg px-2.5 text-sm font-medium transition-colors"
-              style={
-                activeView === "workspace"
-                  ? {
-                      backgroundColor: "var(--bg-raised)",
-                      color: "var(--text-primary)",
-                      boxShadow: "var(--top-highlight)",
-                    }
-                  : { color: "var(--text-secondary)" }
-              }
-            >
-              <FileText className="h-4 w-4 shrink-0" strokeWidth={1.5} />
-              <span className="truncate">Autos atuais</span>
-            </button>
-          )}
           <button
             type="button"
             onClick={() => onSelectView("upload")}
@@ -185,8 +172,61 @@ export function Sidebar({
             }
           >
             <FileUp className="h-4 w-4 shrink-0" strokeWidth={1.5} />
-            <span>{doc ? "Enviar novo PDF" : "Enviar PDF"}</span>
+            <span>{documents.length > 0 ? "Adicionar PDFs" : "Enviar PDF"}</span>
           </button>
+
+          {documents.map((item) => {
+            const isSelected = activeView === "workspace" && doc?.id === item.id;
+            const itemStatus = statusDot(item);
+            const itemPct =
+              item.total_pages > 0
+                ? Math.min(100, Math.round((item.processed_pages / item.total_pages) * 100))
+                : 0;
+            const badge =
+              item.ocr_status === "running"
+                ? `${itemPct}%`
+                : item.ocr_status === "queued"
+                  ? "Fila"
+                  : null;
+
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => {
+                  onSelectDoc(item.id);
+                  onSelectView("workspace");
+                }}
+                className="flex h-9 w-full items-center justify-between gap-2 rounded-lg px-2.5 text-xs font-medium transition-colors hover:bg-[var(--bg-card)]"
+                style={
+                  isSelected
+                    ? {
+                        backgroundColor: "var(--bg-raised)",
+                        color: "var(--text-primary)",
+                        boxShadow: "var(--top-highlight)",
+                      }
+                    : { color: "var(--text-secondary)" }
+                }
+                title={item.filename}
+              >
+                <span className="flex min-w-0 items-center gap-2">
+                  <span
+                    className="h-1.5 w-1.5 shrink-0 rounded-full"
+                    style={{ backgroundColor: itemStatus.color }}
+                  />
+                  <span className="truncate">{item.filename}</span>
+                </span>
+                {badge && (
+                  <span
+                    className="font-mono-num shrink-0 text-[11px]"
+                    style={{ color: "var(--accent)" }}
+                  >
+                    {badge}
+                  </span>
+                )}
+              </button>
+            );
+          })}
         </div>
 
         {/* Full Export Shortcuts */}

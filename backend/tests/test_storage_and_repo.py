@@ -63,12 +63,12 @@ def test_ttl_zero_disables_auto_expiration(temp_data_dir: Path) -> None:
     assert repo.get_session_by_token(session["token"]) is not None
 
 
-def test_replace_document_wipes_previous_records(temp_data_dir: Path) -> None:
+def test_multiple_documents_coexist_in_same_session(temp_data_dir: Path) -> None:
     repo = SqliteRepository(temp_data_dir / "app.db")
     repo.init()
 
     session = repo.create_session()
-    doc1 = repo.create_or_replace_document(
+    doc1 = repo.create_document(
         session_id=session["id"],
         filename="processo1.pdf",
         size_bytes=1024,
@@ -92,7 +92,7 @@ def test_replace_document_wipes_previous_records(temp_data_dir: Path) -> None:
     )
     assert len(repo.get_splits(doc1["id"])) == 1
 
-    doc2 = repo.create_or_replace_document(
+    doc2 = repo.create_document(
         session_id=session["id"],
         filename="processo2.pdf",
         size_bytes=2048,
@@ -101,11 +101,15 @@ def test_replace_document_wipes_previous_records(temp_data_dir: Path) -> None:
         scanned_pages=0,
     )
     assert doc2["id"] != doc1["id"]
+    docs = repo.list_documents_for_session(session["id"])
+    assert {d["id"] for d in docs} == {doc1["id"], doc2["id"]}
+    assert len(repo.get_splits(doc1["id"])) == 1
+
+    # Deleting doc1 preserves doc2
+    assert repo.delete_document(session["id"], doc1["id"]) is True
     assert repo.get_document_for_session(session["id"], doc1["id"]) is None
     assert repo.get_splits(doc1["id"]) == []
-    active = repo.get_document_for_session(session["id"])
-    assert active is not None
-    assert active["id"] == doc2["id"]
+    assert repo.get_document_for_session(session["id"], doc2["id"]) is not None
 
 
 def test_cleanup_orphan_dirs(temp_data_dir: Path) -> None:
@@ -128,7 +132,7 @@ def test_mark_interrupted_jobs(temp_data_dir: Path) -> None:
     repo.init()
 
     session = repo.create_session()
-    doc = repo.create_or_replace_document(
+    doc = repo.create_document(
         session_id=session["id"],
         filename="autos.pdf",
         size_bytes=5000,
