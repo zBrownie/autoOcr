@@ -13,9 +13,9 @@ jobs:
   release-please:
     runs-on: ubuntu-latest
     outputs:
-      release_created: ${{ steps.release.outputs.release_created }}
-      tag_name: ${{ steps.release.outputs.tag_name }}
-      version: ${{ steps.release.outputs.version }}
+      release_created: ${{ steps.release.outputs['electron--release_created'] || steps.release.outputs.release_created }}
+      tag_name: ${{ steps.release.outputs['electron--tag_name'] || steps.release.outputs.tag_name }}
+      version: ${{ steps.release.outputs['electron--version'] || steps.release.outputs.version }}
     steps:
       - name: Run Release Please
         id: release
