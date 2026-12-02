@@ -51,7 +51,7 @@ export default function App() {
 
   return (
     <div
-      className="mx-auto grid min-h-screen max-w-[1440px] grid-cols-1 lg:grid-cols-[268px_1fr]"
+      className="grid min-h-screen w-full grid-cols-1 lg:grid-cols-[268px_1fr]"
       style={{ backgroundColor: "var(--bg-page)", color: "var(--text-primary)" }}
     >
       <Sidebar
@@ -66,7 +66,8 @@ export default function App() {
         onDelete={handleDelete}
       />
 
-      <main className="flex flex-col gap-6 p-6 lg:p-8">
+      <main className="min-w-0 p-6 lg:px-10 lg:py-8">
+        <div className="mx-auto flex w-full max-w-[1280px] flex-col gap-6">
         {error && (
           <div
             className="flex items-start justify-between gap-3 rounded-xl px-4 py-3 text-sm"
@@ -210,6 +211,7 @@ export default function App() {
             />
           </>
         )}
+        </div>
       </main>
     </div>
   );

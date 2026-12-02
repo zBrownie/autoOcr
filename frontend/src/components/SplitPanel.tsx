@@ -112,9 +112,9 @@ export function SplitPanel({ doc, splits, splitting, onSplit, onDownload }: Spli
         <div
           className="mt-4 flex items-start gap-2.5 rounded-lg px-3.5 py-2.5 text-xs"
           style={{
-            backgroundColor: "var(--accent-soft)",
+            backgroundColor: "var(--bg-page)",
             border: "1px solid var(--border-hairline)",
-            color: "var(--text-primary)",
+            color: "var(--text-secondary)",
           }}
         >
           <AlertTriangle
@@ -124,12 +124,12 @@ export function SplitPanel({ doc, splits, splitting, onSplit, onDownload }: Spli
           />
           <span>
             Este processo ainda tem{" "}
-            <strong className="font-mono-num">
+            <strong className="font-mono-num" style={{ color: "var(--text-primary)" }}>
               {doc.scanned_pages.toLocaleString("pt-BR")}
             </strong>{" "}
             páginas escaneadas sem leitura de texto. Recomendamos concluir o{" "}
-            <strong>Passo 2</strong> acima antes de dividir para que a IA consiga ler todo o
-            conteúdo.
+            <strong style={{ color: "var(--text-primary)" }}>Passo 2</strong> acima antes de dividir
+            para que a IA consiga ler todo o conteúdo.
           </span>
         </div>
       )}

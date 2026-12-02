@@ -76,7 +76,7 @@ export function Sidebar({
 
   return (
     <aside
-      className="flex flex-col justify-between gap-6 p-5 lg:min-h-screen"
+      className="flex flex-col justify-between gap-6 p-5 lg:sticky lg:top-0 lg:h-screen lg:overflow-y-auto"
       style={{
         backgroundColor: "var(--bg-deep)",
         borderRight: "1px solid var(--border-hairline)",
