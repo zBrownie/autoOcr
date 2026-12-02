@@ -19,11 +19,13 @@ data/
 .env
 .env.local
 
-# Desktop build artifacts
+# Desktop & Electron build artifacts
 dist-desktop/
 build-desktop/
 desktop/*.spec
 desktop/tesseract/
+electron/dist/
+electron/node_modules/
 
 # Superpowers scratch
 .superpowers/

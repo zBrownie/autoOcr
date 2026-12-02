@@ -1,0 +1,116 @@
+name: Release AutosOCR Desktop (Windows)
+
+on:
+  push:
+    tags:
+      - "v2.*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Tag da versão (ex.: v2.0.0)"
+        required: true
+        default: "v2.0.0"
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-release:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repositório
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Determinar versão e tag
+        id: ver
+        shell: pwsh
+        run: |
+          $tag = if ("${{ github.event_name }}" -eq "workflow_dispatch") { "${{ inputs.tag }}" } else { "${{ github.ref_name }}" }
+          $version = $tag.TrimStart("v")
+          echo "tag=$tag" >> $env:GITHUB_OUTPUT
+          echo "version=$version" >> $env:GITHUB_OUTPUT
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Setup Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Instalar dependências do frontend
+        run: npm --prefix frontend ci
+
+      - name: Criar venv e instalar dependências do backend
+        shell: pwsh
+        run: |
+          python -m venv backend\.venv
+          backend\.venv\Scripts\pip.exe install -r backend\requirements.txt pyinstaller
+
+      - name: Baixar Tesseract 5.4 portátil + idioma português (por)
+        shell: pwsh
+        run: |
+          $setup = "$env:TEMP\tesseract-setup.exe"
+          Invoke-WebRequest -Uri "https://github.com/UB-Mannheim/tesseract/releases/download/v5.4.0.20240606/tesseract-ocr-w64-setup-5.4.0.20240606.exe" -OutFile $setup
+          New-Item -ItemType Directory -Force desktop\tesseract\tessdata | Out-Null
+          7z x -y -odesktop\tesseract $setup | Out-Null
+          Remove-Item -Recurse -Force 'desktop\tesseract\$PLUGINSDIR' -ErrorAction SilentlyContinue
+          Invoke-WebRequest -Uri "https://github.com/tesseract-ocr/tessdata_fast/raw/main/por.traineddata" -OutFile "desktop\tesseract\tessdata\por.traineddata"
+
+      - name: Empacotar backend + frontend + Tesseract
+        shell: pwsh
+        run: powershell -ExecutionPolicy Bypass -File .\desktop\build_windows.ps1
+
+      - name: Sincronizar versão no electron/package.json e gerar instalador
+        shell: pwsh
+        run: |
+          $pkgPath = "electron\package.json"
+          $pkg = Get-Content $pkgPath -Raw | ConvertFrom-Json
+          $pkg.version = "${{ steps.ver.outputs.version }}"
+          $pkg | ConvertTo-Json -Depth 20 | Set-Content $pkgPath -Encoding UTF8
+          npm --prefix electron install
+          npm --prefix electron run dist:win
+
+      - name: Gerar Changelog automático desde a última tag
+        id: notes
+        shell: pwsh
+        run: |
+          $currentTag = "${{ steps.ver.outputs.tag }}"
+          $prevTag = (git tag --sort=-v:refname | Where-Object { $_ -ne $currentTag } | Select-Object -First 1)
+          $range = if ($prevTag) { "$prevTag..HEAD" } else { "HEAD" }
+          $commits = git log $range --pretty=format:"%s (%h)" --no-merges
+
+          $feats = @()
+          $fixes = @()
+          $perfs = @()
+          $others = @()
+
+          foreach ($line in $commits) {
+            if ($line -match "^feat(\(.+\))?:") { $feats += "- $line" }
+            elseif ($line -match "^fix(\(.+\))?:") { $fixes += "- $line" }
+            elseif ($line -match "^perf(\(.+\))?:") { $perfs += "- $line" }
+            elseif ($line.Trim()) { $others += "- $line" }
+          }
+
+          $body = @("## AutosOCR Desktop $currentTag", "")
+          if ($feats.Count -gt 0) { $body += "### Novidades"; $body += $feats; $body += "" }
+          if ($fixes.Count -gt 0) { $body += "### Correções"; $body += $fixes; $body += "" }
+          if ($perfs.Count -gt 0) { $body += "### Desempenho"; $body += $perfs; $body += "" }
+          if ($others.Count -gt 0) { $body += "### Outras alterações"; $body += $others; $body += "" }
+          if ($prevTag) {
+            $body += "**Comparação completa:** https://github.com/${{ github.repository }}/compare/$prevTag...$currentTag"
+          }
+
+          $body -join "`n" | Set-Content -Path release-notes.md -Encoding UTF8
+
+      - name: Publicar GitHub Release com instalador e Changelog
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.ver.outputs.tag }}
+          name: AutosOCR Desktop ${{ steps.ver.outputs.tag }}
+          body_path: release-notes.md
+          files: electron/dist/AutosOCR-Setup-*.exe

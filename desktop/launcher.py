@@ -92,8 +92,10 @@ def _open_browser_when_ready(url: str) -> None:
 
 def main() -> None:
     _configure_paths()
-    port = _find_free_port(8000)
+    forced_port = os.getenv("AUTOS_OCR_PORT", "").strip()
+    port = int(forced_port) if forced_port.isdigit() else _find_free_port(8000)
     url = f"http://127.0.0.1:{port}"
+    no_browser = os.getenv("AUTOS_OCR_NO_BROWSER", "").strip() == "1"
 
     print("=" * 56)
     print(f"  AutosOCR iniciado em {url}")
@@ -102,7 +104,8 @@ def main() -> None:
     print("  Feche esta janela para encerrar o AutosOCR.")
     print("=" * 56)
 
-    threading.Thread(target=_open_browser_when_ready, args=(url,), daemon=True).start()
+    if not no_browser:
+        threading.Thread(target=_open_browser_when_ready, args=(url,), daemon=True).start()
 
     import uvicorn
     from app.main import create_app

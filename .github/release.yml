@@ -1,0 +1,19 @@
+changelog:
+  exclude:
+    labels:
+      - ignore-for-release
+  categories:
+    - title: Novidades
+      labels:
+        - enhancement
+        - feat
+    - title: Correções
+      labels:
+        - bug
+        - fix
+    - title: Desempenho
+      labels:
+        - perf
+    - title: Outras alterações
+      labels:
+        - "*"
