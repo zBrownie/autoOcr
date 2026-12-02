@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.2.2](https://github.com/zBrownie/autoOcr/compare/v2.2.1...v2.2.2) (2026-12-02)
+
+
+### Correções
+
+* **security:** harden backend DoS/auth limits, Electron updater/IPC, CI workflows, and Dockerfile ([faa69dd](https://github.com/zBrownie/autoOcr/commit/faa69dda5d42542807b0b9e100cf56c0090a4e42))
+
 ## [2.2.1](https://github.com/zBrownie/autoOcr/compare/v2.2.0...v2.2.1) (2026-12-02)
 
 
