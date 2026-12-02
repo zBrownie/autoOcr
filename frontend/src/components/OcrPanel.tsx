@@ -1,13 +1,15 @@
 import { Loader2, Play, RotateCcw, Square } from "lucide-react";
+import { useState } from "react";
 import type { DocumentInfo } from "../types/api";
 
 interface OcrPanelProps {
   doc: DocumentInfo;
-  onStartOcr: () => Promise<void>;
+  onStartOcr: (forceOcr?: boolean) => Promise<void>;
   onCancelOcr: () => Promise<void>;
 }
 
 export function OcrPanel({ doc, onStartOcr, onCancelOcr }: OcrPanelProps) {
+  const [forceOcr, setForceOcr] = useState(false);
   const isRunning = doc.ocr_status === "running" || doc.ocr_status === "queued";
   const isCompleted = doc.ocr_status === "completed" && doc.has_ocr_pdf;
   const needsRetry =
@@ -86,20 +88,26 @@ export function OcrPanel({ doc, onStartOcr, onCancelOcr }: OcrPanelProps) {
 
       {/* Telemetry / OCR Control Card */}
       <section className="surface-card rounded-2xl p-6">
-        {doc.scanned_pages === 0 ? (
-          <div className="flex items-center justify-between gap-4">
+        {doc.scanned_pages === 0 && !isRunning && !isCompleted ? (
+          <div className="flex flex-wrap items-center justify-between gap-4">
             <div>
               <h2 className="text-[15px] font-medium" style={{ color: "var(--text-primary)" }}>
-                Documento integralmente pesquisável
+                Documento detectado como pesquisável
               </h2>
               <p className="mt-1 text-xs" style={{ color: "var(--text-secondary)" }}>
-                Todas as {doc.total_pages.toLocaleString("pt-BR")} páginas já contêm camada de texto
-                extraível.
+                Todas as {doc.total_pages.toLocaleString("pt-BR")} páginas contêm camada de texto.
+                Se houver páginas escaneadas com carimbo digital, force o OCR abaixo.
               </p>
             </div>
-            <span className="font-mono-num text-xs font-medium" style={{ color: "var(--pos)" }}>
-              100% texto
-            </span>
+            <button
+              type="button"
+              onClick={() => onStartOcr(true)}
+              className="surface-raised inline-flex h-9 items-center gap-2 rounded-lg px-3.5 text-xs font-medium transition-colors"
+              style={{ color: "var(--text-primary)" }}
+            >
+              <Play className="h-4 w-4" strokeWidth={1.5} />
+              Forçar OCR em todas as páginas
+            </button>
           </div>
         ) : isCompleted ? (
           <div className="flex flex-wrap items-center justify-between gap-4">
@@ -186,22 +194,36 @@ export function OcrPanel({ doc, onStartOcr, onCancelOcr }: OcrPanelProps) {
               </p>
             </div>
 
-            <button
-              type="button"
-              onClick={onStartOcr}
-              className="inline-flex h-9 items-center gap-2 rounded-lg px-4 text-xs font-medium transition-colors"
-              style={{
-                backgroundColor: "var(--btn-primary-bg)",
-                color: "var(--btn-primary-text)",
-              }}
-            >
-              {needsRetry ? (
-                <RotateCcw className="h-4 w-4" strokeWidth={1.5} />
-              ) : (
-                <Play className="h-4 w-4" strokeWidth={1.5} />
-              )}
-              {needsRetry ? "Tentar OCR novamente" : "Aplicar OCR"}
-            </button>
+            <div className="flex flex-wrap items-center gap-4">
+              <label
+                className="inline-flex items-center gap-2 text-xs"
+                style={{ color: "var(--text-secondary)" }}
+              >
+                <input
+                  type="checkbox"
+                  checked={forceOcr}
+                  onChange={(e) => setForceOcr(e.target.checked)}
+                />
+                Forçar OCR em todas as páginas
+              </label>
+
+              <button
+                type="button"
+                onClick={() => onStartOcr(forceOcr)}
+                className="inline-flex h-9 items-center gap-2 rounded-lg px-4 text-xs font-medium transition-colors"
+                style={{
+                  backgroundColor: "var(--btn-primary-bg)",
+                  color: "var(--btn-primary-text)",
+                }}
+              >
+                {needsRetry ? (
+                  <RotateCcw className="h-4 w-4" strokeWidth={1.5} />
+                ) : (
+                  <Play className="h-4 w-4" strokeWidth={1.5} />
+                )}
+                {needsRetry ? "Tentar OCR novamente" : "Aplicar OCR"}
+              </button>
+            </div>
           </div>
         )}
       </section>

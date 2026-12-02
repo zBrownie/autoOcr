@@ -132,10 +132,11 @@ def build_v1_router(container: AppContainer) -> APIRouter:
     def start_ocr(
         doc_id: str,
         request: Request,
+        force_ocr: bool = Query(default=False),
         session: dict[str, Any] = Depends(require_session),
     ) -> dict[str, Any]:
         try:
-            doc = container.documents.start_ocr(session["id"], doc_id)
+            doc = container.documents.start_ocr(session["id"], doc_id, force_ocr=force_ocr)
             updated = container.repo.get_session_by_token(
                 request.headers.get("X-Session-Token", "")
             )

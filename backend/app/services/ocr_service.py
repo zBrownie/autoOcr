@@ -7,7 +7,7 @@ import fitz
 from app.ports.ocr import OcrEngine
 from app.ports.repository import SessionRepository
 from app.ports.storage import FileStorage
-from app.services.pdf_analyzer import TEXT_CHAR_THRESHOLD
+from app.services.pdf_analyzer import page_needs_ocr
 
 
 class OcrService:
@@ -32,6 +32,7 @@ class OcrService:
         session_id: str,
         doc_id: str,
         cancel_event: threading.Event,
+        force_ocr: bool = False,
     ) -> None:
         original_pdf = self.storage.original_pdf_path(session_id)
         tmp_pdf = self.storage.ocr_tmp_path(session_id)
@@ -70,8 +71,7 @@ class OcrService:
                     return
 
                 page = src_doc[idx]
-                existing_text = page.get_text("text").strip()
-                if len(existing_text) >= TEXT_CHAR_THRESHOLD:
+                if not force_ocr and not page_needs_ocr(page):
                     out_doc.insert_pdf(src_doc, from_page=idx, to_page=idx)
                 else:
                     pix = page.get_pixmap(dpi=self.dpi, colorspace=fitz.csGRAY)

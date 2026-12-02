@@ -82,6 +82,20 @@ def test_ocr_skips_text_pages_and_ocrs_scanned_pages(temp_data_dir: Path) -> Non
     assert updated["ocr_pages_done"] == 2
 
 
+def test_ocr_force_ocr_processes_all_pages(temp_data_dir: Path) -> None:
+    storage, repo, session, doc = _setup_doc(temp_data_dir, text_pages=2, image_pages=2)
+    engine = FakeOcrEngine()
+    service = OcrService(repo=repo, storage=storage, engine=engine)
+
+    service.process_document(session["id"], doc["id"], threading.Event(), force_ocr=True)
+
+    assert engine.calls == 4
+    updated = repo.get_document_for_session(session["id"], doc["id"])
+    assert updated is not None
+    assert updated["ocr_status"] == "completed"
+    assert updated["ocr_pages_done"] == 4
+
+
 def test_ocr_cancellation_during_processing(temp_data_dir: Path) -> None:
     storage, repo, session, doc = _setup_doc(temp_data_dir, text_pages=0, image_pages=4)
     engine = FakeOcrEngine(delay_seconds=0.15)

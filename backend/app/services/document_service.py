@@ -64,13 +64,15 @@ class DocumentService:
         )
         return doc
 
-    def start_ocr(self, session_id: str, doc_id: str) -> dict[str, Any]:
+    def start_ocr(
+        self, session_id: str, doc_id: str, force_ocr: bool = False
+    ) -> dict[str, Any]:
         doc = self._require_doc(session_id, doc_id)
         if not self.storage.has_enough_disk_space(self.settings.min_free_disk_mb):
             raise DiskFullError(
                 "Servidor temporariamente cheio, tente novamente em alguns minutos."
             )
-        self.queue.enqueue(session_id, doc["id"])
+        self.queue.enqueue(session_id, doc["id"], force_ocr=force_ocr)
         self.repo.touch_session(session_id)
         return self._require_doc(session_id, doc_id)
 

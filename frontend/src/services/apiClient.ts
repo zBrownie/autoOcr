@@ -126,8 +126,13 @@ export const apiClient = {
     });
   },
 
-  async startOcr(token: string, docId: string): Promise<{ expires_at: string; document: DocumentInfo }> {
-    return requestJson(`/documents/${docId}/ocr`, { method: "POST" }, token);
+  async startOcr(
+    token: string,
+    docId: string,
+    forceOcr = false
+  ): Promise<{ expires_at: string; document: DocumentInfo }> {
+    const query = forceOcr ? "?force_ocr=true" : "";
+    return requestJson(`/documents/${docId}/ocr${query}`, { method: "POST" }, token);
   },
 
   async cancelOcr(token: string, docId: string): Promise<{ document: DocumentInfo }> {

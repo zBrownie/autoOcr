@@ -76,17 +76,20 @@ export function useWorkspace() {
     [token]
   );
 
-  const handleStartOcr = useCallback(async () => {
-    if (!token || !document) return;
-    setError(null);
-    try {
-      const res = await apiClient.startOcr(token, document.id);
-      setDocument(res.document);
-      setExpiresAt(res.expires_at);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Erro ao iniciar o OCR.");
-    }
-  }, [token, document]);
+  const handleStartOcr = useCallback(
+    async (forceOcr = false) => {
+      if (!token || !document) return;
+      setError(null);
+      try {
+        const res = await apiClient.startOcr(token, document.id, forceOcr);
+        setDocument(res.document);
+        setExpiresAt(res.expires_at);
+      } catch (err) {
+        setError(err instanceof Error ? err.message : "Erro ao iniciar o OCR.");
+      }
+    },
+    [token, document]
+  );
 
   const handleCancelOcr = useCallback(async () => {
     if (!token || !document) return;
