@@ -17,8 +17,8 @@ _COURT_STAMP_PATTERNS = (
         re.IGNORECASE | re.DOTALL,
     ),
     re.compile(
-        r"Este\s+documento\s+[eé]\s+c[oó]pia\s+do\s+original.*?(?:fls\.?\s*\d+|$)",
-        re.IGNORECASE | re.DOTALL,
+        r"Este\s+documento\s+[eé]\s+c[oó]pia\s+do\s+original[^\n]*",
+        re.IGNORECASE,
     ),
     re.compile(
         r"Assinado\s+(?:digitalmente|eletronicamente)\s+por\s+[^\n]+",
