@@ -34,6 +34,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 RUN apt-get update && apt-get install -y --no-install-recommends \
     tesseract-ocr \
     tesseract-ocr-por \
+    gosu \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app/backend
@@ -42,14 +43,16 @@ RUN pip install --no-cache-dir -r requirements.txt
 
 COPY VERSION /app/VERSION
 COPY backend/app ./app
+COPY docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
 RUN useradd --create-home --uid 10001 appuser \
+    && sed -i 's/\r$//' /usr/local/bin/docker-entrypoint.sh \
+    && chmod +x /usr/local/bin/docker-entrypoint.sh \
     && mkdir -p /data \
     && chown -R appuser:appuser /app /data
 
-USER appuser
-
 EXPOSE 8000
-CMD ["sh", "-c", "uvicorn app.main:create_app --factory --host 0.0.0.0 --port ${PORT:-8000}"]
+ENTRYPOINT ["/usr/local/bin/docker-entrypoint.sh"]
+CMD ["sh", "-c", "exec uvicorn app.main:create_app --factory --host 0.0.0.0 --port ${PORT:-8000}"]
 
 # ==========================================
 # Stage 3: Fullstack Default Target (Render)
