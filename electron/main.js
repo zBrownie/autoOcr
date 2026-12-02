@@ -93,6 +93,22 @@ async function runUpdateCheck() {
   }
 }
 
+ipcMain.handle("updater:check-manual", async () => {
+  try {
+    const info = await checkForUpdate(GITHUB_REPO, APP_VERSION);
+    if (info.available && mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send("updater:available", info);
+      return { status: "available", latestVersion: info.latestVersion };
+    }
+    return { status: "up-to-date", latestVersion: info.latestVersion || APP_VERSION };
+  } catch (err) {
+    return {
+      status: "error",
+      message: err instanceof Error ? err.message : "Sem conexão",
+    };
+  }
+});
+
 ipcMain.on("updater:open-release", (_event, url) => {
   if (typeof url === "string" && url.startsWith("https://")) {
     shell.openExternal(url);

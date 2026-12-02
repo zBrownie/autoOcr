@@ -63,6 +63,12 @@ async function requestJson<T>(
 }
 
 export const apiClient = {
+  async getVersion(): Promise<{ version: string; environment: string }> {
+    const res = await fetch(`${API_BASE}/api/version`);
+    if (!res.ok) throw new ApiError("Versão indisponível", res.status);
+    return (await res.json()) as { version: string; environment: string };
+  },
+
   async ensureSession(): Promise<{ token: string; state: SessionState }> {
     const existing = getStoredToken();
     if (existing) {

@@ -1,4 +1,8 @@
-const { ipcRenderer } = require("electron");
+const { contextBridge, ipcRenderer } = require("electron");
+
+contextBridge.exposeInMainWorld("autosOcrDesktop", {
+  checkForUpdates: () => ipcRenderer.invoke("updater:check-manual"),
+});
 
 let bannerEl = null;
 let statusEl = null;

@@ -3,12 +3,26 @@ import {
   FileText,
   FileUp,
   Moon,
+  RefreshCw,
   Sun,
   Trash2,
 } from "lucide-react";
 import { useEffect, useState } from "react";
 import type { Theme } from "../hooks/useTheme";
+import { apiClient } from "../services/apiClient";
 import type { DocumentInfo } from "../types/api";
+
+declare global {
+  interface Window {
+    autosOcrDesktop?: {
+      checkForUpdates: () => Promise<{
+        status: "available" | "up-to-date" | "error";
+        latestVersion?: string;
+        message?: string;
+      }>;
+    };
+  }
+}
 
 interface SidebarProps {
   doc: DocumentInfo | null;
@@ -59,6 +73,32 @@ export function Sidebar({
 }: SidebarProps) {
   const [confirming, setConfirming] = useState(false);
   const [remaining, setRemaining] = useState<string | null>(() => formatRemaining(expiresAt));
+  const [appVersion, setAppVersion] = useState<string | null>(null);
+  const [updateCheckState, setUpdateCheckState] = useState<
+    "idle" | "checking" | "up-to-date" | "available" | "error"
+  >("idle");
+
+  useEffect(() => {
+    apiClient
+      .getVersion()
+      .then((info) => setAppVersion(info.version))
+      .catch(() => {});
+  }, []);
+
+  const handleManualUpdateCheck = async () => {
+    if (!window.autosOcrDesktop || updateCheckState === "checking") return;
+    setUpdateCheckState("checking");
+    try {
+      const res = await window.autosOcrDesktop.checkForUpdates();
+      setUpdateCheckState(res.status);
+      if (res.status !== "available") {
+        window.setTimeout(() => setUpdateCheckState("idle"), 3500);
+      }
+    } catch {
+      setUpdateCheckState("error");
+      window.setTimeout(() => setUpdateCheckState("idle"), 3500);
+    }
+  };
 
   useEffect(() => {
     setRemaining(formatRemaining(expiresAt));
@@ -271,6 +311,54 @@ export function Sidebar({
                 Cancelar
               </button>
             </div>
+          </div>
+        )}
+
+        {/* Minimalist version + desktop update check */}
+        {appVersion && (
+          <div
+            className="flex items-center justify-between pt-2 text-[11px]"
+            style={{
+              borderTop: "1px solid var(--border-hairline)",
+              color: "var(--text-muted)",
+            }}
+          >
+            <span className="font-mono-num">v{appVersion}</span>
+            {typeof window !== "undefined" && window.autosOcrDesktop && (
+              <button
+                type="button"
+                onClick={handleManualUpdateCheck}
+                disabled={updateCheckState === "checking"}
+                className="inline-flex items-center gap-1.5 rounded px-1.5 py-0.5 transition-colors hover:text-[var(--text-primary)] disabled:opacity-60"
+                style={{
+                  color:
+                    updateCheckState === "up-to-date"
+                      ? "var(--pos)"
+                      : updateCheckState === "available"
+                        ? "var(--accent)"
+                        : updateCheckState === "error"
+                          ? "var(--neg)"
+                          : "var(--text-muted)",
+                }}
+                title="Verificar se há nova versão disponível"
+              >
+                <RefreshCw
+                  className={`h-3 w-3 ${updateCheckState === "checking" ? "animate-spin" : ""}`}
+                  strokeWidth={1.5}
+                />
+                <span>
+                  {updateCheckState === "checking"
+                    ? "Verificando"
+                    : updateCheckState === "up-to-date"
+                      ? "Atualizado"
+                      : updateCheckState === "available"
+                        ? "Nova versão"
+                        : updateCheckState === "error"
+                          ? "Sem conexão"
+                          : "Verificar"}
+                </span>
+              </button>
+            )}
           </div>
         )}
       </div>
